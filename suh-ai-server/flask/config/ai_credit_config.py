@@ -7,7 +7,7 @@ AI 크레딧 장부 설정 (#236): 제공자 목록, 통화 목록, 오래된 �
 # 앞 3개는 migrations/0006 기본 항목과 같은 값 (test_ai_credit_service 가 일치 검사)
 PROVIDERS = (
     {'code': 'google_ai_studio', 'label': 'Google AI Studio',
-     'default_billing_page_url': 'https://aistudio.google.com/usage?tab=billing'},
+     'default_billing_page_url': 'https://aistudio.google.com/billing'},
     {'code': 'openai', 'label': 'OpenAI Platform',
      'default_billing_page_url': 'https://platform.openai.com/settings/organization/billing/overview'},
     {'code': 'anthropic', 'label': 'Claude Console',

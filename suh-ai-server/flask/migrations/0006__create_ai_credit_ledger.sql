@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS ai_credit_balance_history_account_idx
 
 -- default accounts, same values as config/ai_credit_config.py PROVIDERS (checked by test_ai_credit_service)
 INSERT INTO ai_credit_account (provider, display_name, billing_page_url)
-VALUES ('google_ai_studio', 'Google AI Studio', 'https://aistudio.google.com/usage?tab=billing'),
+VALUES ('google_ai_studio', 'Google AI Studio', 'https://aistudio.google.com/billing'),
        ('openai', 'OpenAI Platform', 'https://platform.openai.com/settings/organization/billing/overview'),
        ('anthropic', 'Claude Console', 'https://platform.claude.com/settings/billing')
 ON CONFLICT (display_name) DO NOTHING;

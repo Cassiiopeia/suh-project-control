@@ -133,11 +133,11 @@ def test_ledger_serves_provider_and_currency_choices_from_config(repository):
 def test_create_account_normalizes_and_stores(repository):
     created = service.create_account({
         'provider': 'google_ai_studio', 'display_name': '  Gemini 개인  ',
-        'billing_page_url': ' https://aistudio.google.com/usage?tab=billing ',
+        'billing_page_url': ' https://aistudio.google.com/billing ',
         'currency_code': 'usd', 'low_balance_threshold_amount': '3', 'memo': None})
     assert repository.inserted == [{
         'provider': 'google_ai_studio', 'display_name': 'Gemini 개인',
-        'billing_page_url': 'https://aistudio.google.com/usage?tab=billing',
+        'billing_page_url': 'https://aistudio.google.com/billing',
         'currency_code': 'USD', 'low_balance_threshold_amount': Decimal('3.00'), 'memo': ''}]
     assert created['id'] == 99
     assert created['remaining_amount'] is None
