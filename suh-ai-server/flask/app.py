@@ -24,6 +24,7 @@ from router.gbrain_token_router import gbrain_token_bp
 from router.gbrain_team_router import gbrain_team_bp
 from router.gbrain_member_router import gbrain_member_bp
 from router.ai_credit_router import ai_credit_bp
+from router.ai_credit_collector_router import ai_credit_collector_bp
 from config.app_config import SWAGGER_URL, API_URL
 from config.logging_config import setup_logging
 
@@ -64,6 +65,7 @@ app.register_blueprint(gbrain_token_bp)
 app.register_blueprint(gbrain_team_bp)
 app.register_blueprint(gbrain_member_bp)
 app.register_blueprint(ai_credit_bp)
+app.register_blueprint(ai_credit_collector_bp)
 
 
 @app.route('/health', methods=['GET'])

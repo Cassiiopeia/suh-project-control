@@ -45,6 +45,7 @@
       account.is_low_balance ? '<span class="badge badge-error badge-sm gap-1"><i data-lucide="triangle-alert" class="size-3"></i>낮은 잔액</span>' : '',
       account.is_stale ? '<span class="badge badge-warning badge-sm gap-1"><i data-lucide="clock" class="size-3"></i>확인 필요</span>' : '',
       hasBalance ? '' : '<span class="badge badge-ghost badge-sm">기록 없음</span>',
+      account.is_auto_collected ? '<span class="badge badge-info badge-sm gap-1"><i data-lucide="bot" class="size-3"></i>자동 수집</span>' : '',
     ].join('');
     const checkedLine = account.balance_checked_at
       ? escapeHtml(page.formatDateTime(account.balance_checked_at)) + ' 확인 (' + escapeHtml(page.formatElapsedTime(account.balance_checked_at)) + ')'

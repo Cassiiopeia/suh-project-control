@@ -16,6 +16,11 @@ window.aiCreditPage = (function () {
     duplicate_account: '같은 표시 이름의 항목이 이미 있습니다.',
     account_not_found: '항목을 찾지 못했습니다. 목록을 새로 고칩니다.',
     store_unavailable: '장부 DB에 접속하지 못했습니다.',
+    invalid_storage_state: '세션 JSON 형식이 아닙니다. {"cookies": [...]} 모양이어야 합니다.',
+    no_provider_cookies: '이 서비스의 로그인 쿠키가 세션에 없습니다. 로그인된 브라우저에서 다시 내보내세요.',
+    storage_state_too_large: '세션이 너무 큽니다.',
+    secret_not_configured: '서버에 세션 암호화 비밀 문구가 없습니다.',
+    session_not_found: '올려 둔 세션이 없습니다.',
   };
   const DATE_TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,

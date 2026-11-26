@@ -179,9 +179,9 @@ def test_ai_credit_page_renders(client):
     body = resp.get_data(as_text=True)
     assert 'AI 크레딧' in body
     for element_id in ('credit-summary', 'account-cards', 'account-modal', 'balance-modal',
-                       'history-modal', 'delete-modal'):
+                       'history-modal', 'delete-modal', 'collector-rows', 'collector-run', 'session-modal'):
         assert f'id="{element_id}"' in body
-    for script_name in ('ai-credit-common.js', 'ai-credit.js', 'ai-credit-forms.js'):
+    for script_name in ('ai-credit-common.js', 'ai-credit.js', 'ai-credit-forms.js', 'ai-credit-collector.js'):
         assert script_name in body
     assert not EMOJI_RE.search(body)
 
@@ -189,6 +189,6 @@ def test_ai_credit_page_renders(client):
 def test_ai_credit_scripts_use_authenticated_fetch_only():
     """flask/CLAUDE.md: 관리 화면 JS 는 apiFetch 만 사용 (네이티브 fetch 는 X-API-Key 누락 > 401)"""
     script_dir = Path(__file__).resolve().parent.parent / 'static' / 'js'
-    for script_name in ('ai-credit-common.js', 'ai-credit.js', 'ai-credit-forms.js'):
+    for script_name in ('ai-credit-common.js', 'ai-credit.js', 'ai-credit-forms.js', 'ai-credit-collector.js'):
         script = (script_dir / script_name).read_text(encoding='utf-8')
         assert not re.search(r'(?<![A-Za-z])fetch\(', script), f'{script_name} 에 네이티브 fetch 사용'

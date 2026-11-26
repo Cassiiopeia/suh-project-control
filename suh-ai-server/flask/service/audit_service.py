@@ -130,6 +130,10 @@ class AuditAction(str, Enum):
     AI_CREDIT_ACCOUNT_UPDATE = "AI_CREDIT_ACCOUNT_UPDATE"
     AI_CREDIT_ACCOUNT_DELETE = "AI_CREDIT_ACCOUNT_DELETE"
     AI_CREDIT_BALANCE_RECORD = "AI_CREDIT_BALANCE_RECORD"
+    # AI 크레딧 자동 수집: 세션 올리기 / 세션 삭제 / 지금 수집 (상세는 제공자·쿠키 개수, 세션 내용 없음)
+    AI_CREDIT_SESSION_UPLOAD = "AI_CREDIT_SESSION_UPLOAD"
+    AI_CREDIT_SESSION_DELETE = "AI_CREDIT_SESSION_DELETE"
+    AI_CREDIT_COLLECT_RUN = "AI_CREDIT_COLLECT_RUN"
 
 
 def record(category: AuditCategory, action: AuditAction, actor_ip: str, detail: dict = None, *,

@@ -1,6 +1,7 @@
 """
 AI 크레딧 장부 (#236): 입력 검증, 항목 추가·수정·삭제, 잔액 기록, 낮은 잔액·오래된 기록 판정, 통화별 합계
 제공자에 잔액 조회 API 가 없어 결제 화면에서 본 값을 사람이 기록 > 금액은 Decimal, 응답은 문자열
+자동 수집 반영 (#237): 수집기가 읽은 조직별 잔액을 항목에 연결해 기록
 """
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -14,6 +15,11 @@ ACCOUNT_MEMO_MAX_LENGTH = 500
 BALANCE_MEMO_MAX_LENGTH = 200
 # 결제 화면 주소는 화면에서 링크로 열림 > 웹 주소만 허용
 BILLING_PAGE_URL_PREFIXES = ('https://', 'http://')
+# 자동 수집이 남기는 이력 메모
+COLLECTED_BALANCE_MEMO = '자동 수집'
+# 자동 수집으로 만든 항목 이름: {제공자 이름} · {조직 이름}, 겹치면 조직 id 끝 6자리를 붙임
+COLLECTED_ACCOUNT_NAME_SEPARATOR = ' · '
+EXTERNAL_ID_SUFFIX_LENGTH = 6
 # 금액 범위: NUMERIC(14, 2) 저장 한도 (소수 2자리로 반올림)
 AMOUNT_UNIT = Decimal('0.01')
 AMOUNT_MAX = Decimal('999999999999.99')
@@ -91,6 +97,51 @@ def record_balance(account_id: int, remaining_amount, memo) -> dict:
             'previous_amount': _to_amount_text(balance_record.previous_amount)}
 
 
+def record_collected_balance(provider: str, external_account_id: str, account_name: str,
+                             remaining_amount: Decimal, currency_code: str, can_create_account: bool):
+    """자동 수집 1건 반영: 연결 항목 찾기·연결·추가 > 금액이 바뀌면 이력 추가, 같으면 확인 시각만
+    연결 항목이 없고 can_create_account 가 False 면 건너뜀 (None)"""
+    amount = remaining_amount.quantize(AMOUNT_UNIT, rounding=ROUND_HALF_UP)
+    account = _resolve_collected_account(provider, external_account_id, account_name, currency_code,
+                                         can_create_account)
+    if account is None:
+        return None
+    if account.remaining_amount is not None and account.remaining_amount == amount:
+        repository.touch_balance_checked(account.id)
+    else:
+        repository.record_balance(account.id, amount, COLLECTED_BALANCE_MEMO)
+    return to_account_response(_require_account(account.id))
+
+
+def _resolve_collected_account(provider, external_account_id, account_name, currency_code, can_create_account):
+    """연결된 항목 > 없으면 미연결 항목이 1개일 때 그 항목을 연결 > 그것도 아니면 새 항목 추가"""
+    account = repository.find_account_by_external_id(provider, external_account_id)
+    if account is not None:
+        return account
+    if not can_create_account:
+        return None
+    unlinked_accounts = repository.list_unlinked_accounts(provider)
+    if len(unlinked_accounts) == 1:
+        repository.link_external_account(unlinked_accounts[0].id, external_account_id)
+        return unlinked_accounts[0]
+    return _require_account(_insert_collected_account(provider, external_account_id, account_name, currency_code))
+
+
+def _insert_collected_account(provider, external_account_id, account_name, currency_code) -> int:
+    provider_config = config.find_provider(provider)
+    fields = {'provider': provider, 'billing_page_url': provider_config['default_billing_page_url'],
+              'currency_code': _normalize_currency_code(currency_code), 'low_balance_threshold_amount': None,
+              'memo': '', 'external_account_id': external_account_id}
+    display_name = (provider_config['label'] + COLLECTED_ACCOUNT_NAME_SEPARATOR + account_name)
+    try:
+        return repository.insert_account(display_name=display_name[:DISPLAY_NAME_MAX_LENGTH], **fields)
+    except repository.DuplicateAiCreditAccountError:
+        # 같은 이름의 조직이 둘 (예: OpenAI Personal 2개) > 조직 id 끝자리로 구분
+        suffix = f' ({external_account_id[-EXTERNAL_ID_SUFFIX_LENGTH:]})'
+        return repository.insert_account(
+            display_name=display_name[:DISPLAY_NAME_MAX_LENGTH - len(suffix)] + suffix, **fields)
+
+
 def list_balance_history(account_id: int) -> list:
     _require_account(account_id)
     return [to_balance_record_response(balance_record)
@@ -111,6 +162,8 @@ def to_account_response(account) -> dict:
         'balance_checked_at': account.balance_checked_at.isoformat() if account.balance_checked_at else None,
         'is_low_balance': _is_low_balance(account),
         'is_stale': _is_stale(account),
+        # 자동 수집 대상 조직과 연결된 항목
+        'is_auto_collected': account.external_account_id is not None,
     }
 
 
