@@ -13,6 +13,7 @@
     CONTROL_TOWER: { label: '관제소', badge: 'badge-success' },
     AI_DB: { label: 'AI 서버 DB', badge: 'badge-error' },
     GBRAIN: { label: 'gbrain 서버', badge: 'badge-primary' },
+    AI_CREDIT: { label: 'AI 크레딧', badge: 'badge-accent' },
   };
 
   var ACTION_LABELS = {
@@ -96,6 +97,10 @@
     GBRAIN_MEMBER_KEY_REVOKE: 'gbrain 팀원 키 폐기',
     GBRAIN_MEMBER_KEY_REVEAL: 'gbrain 팀원 키 다시 보기',
     GBRAIN_MEMBER_KEY_LINK: 'gbrain 기존 토큰 팀원 연결',
+    AI_CREDIT_ACCOUNT_CREATE: 'AI 크레딧 항목 추가',
+    AI_CREDIT_ACCOUNT_UPDATE: 'AI 크레딧 항목 수정',
+    AI_CREDIT_ACCOUNT_DELETE: 'AI 크레딧 항목 삭제',
+    AI_CREDIT_BALANCE_RECORD: 'AI 크레딧 잔액 기록',
   };
 
   // 카테고리 선택 시 행위 셀렉트를 해당 카테고리 것만으로 좁힌다
@@ -126,6 +131,8 @@
              'GBRAIN_TOKEN_CREATE', 'GBRAIN_TOKEN_REVOKE', 'GBRAIN_TEAM_CREATE',
              'GBRAIN_MEMBER_CREATE', 'GBRAIN_MEMBER_UPDATE', 'GBRAIN_MEMBER_END', 'GBRAIN_MEMBER_KEY_CREATE',
              'GBRAIN_MEMBER_KEY_REVOKE', 'GBRAIN_MEMBER_KEY_REVEAL', 'GBRAIN_MEMBER_KEY_LINK'],
+    AI_CREDIT: ['AI_CREDIT_ACCOUNT_CREATE', 'AI_CREDIT_ACCOUNT_UPDATE', 'AI_CREDIT_ACCOUNT_DELETE',
+                'AI_CREDIT_BALANCE_RECORD'],
   };
 
   var KST_FMT = new Intl.DateTimeFormat('ko-KR', {

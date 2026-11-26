@@ -1,0 +1,135 @@
+{% extends "admin/base.html" %}
+{% block title %}AI 크레딧 | SUH AI Server{% endblock %}
+{% block page_title %}AI 크레딧{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-6xl mx-auto">
+
+  <!-- DB 접속 실패 안내 -->
+  <div id="store-warning" class="alert alert-warning text-sm" hidden>
+    <i data-lucide="alert-triangle" class="size-5"></i>
+    <span>장부 DB에 접속하지 못했습니다. 잠시 뒤 새로 고침을 눌러 주세요. [store_unavailable]</span>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="alert text-sm py-2 flex-1 min-w-72">
+      <i data-lucide="info" class="size-5"></i>
+      <span>Google AI Studio, OpenAI, Claude는 남은 크레딧을 알려 주는 API가 없어서, 결제 화면에서 본 금액을 여기에 적어 둡니다.
+        <span id="stale-rule"></span></span>
+    </div>
+    <div class="flex gap-2">
+      <button id="ledger-refresh" class="btn btn-ghost btn-sm"><i data-lucide="refresh-cw" class="size-4"></i>새로 고침</button>
+      <button id="account-add" class="btn btn-primary btn-sm"><i data-lucide="plus" class="size-4"></i>항목 추가</button>
+    </div>
+  </div>
+
+  <!-- 요약: 통화별 합계 · 낮은 잔액 · 확인 필요 -->
+  <div id="credit-summary" class="stats stats-vertical sm:stats-horizontal shadow w-full bg-base-100"></div>
+
+  <!-- 항목 카드: 남은 금액 · 마지막 확인 · 결제 화면 열기 · 잔액 기록 -->
+  <div id="account-cards" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <p class="text-sm opacity-60">불러오는 중</p>
+  </div>
+  <div id="no-accounts" class="card bg-base-100 border border-dashed border-base-300" hidden>
+    <div class="card-body items-center text-center">
+      <i data-lucide="wallet" class="size-8 opacity-50"></i>
+      <p class="text-sm opacity-70">등록된 항목이 없습니다. 항목 추가를 눌러 크레딧을 관리할 서비스를 넣어 주세요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 항목 추가·수정 창 -->
+<dialog id="account-modal" class="modal">
+  <form id="account-form" class="modal-box">
+    <h3 class="font-bold text-lg flex items-center gap-2">
+      <i data-lucide="wallet" class="size-5 text-primary"></i><span id="account-modal-title">항목 추가</span>
+    </h3>
+    <div class="space-y-3 mt-4">
+      <label class="floating-label w-full"><span>제공자</span>
+        <select id="account-provider" class="select w-full" required></select></label>
+      <label class="floating-label w-full"><span>표시 이름</span>
+        <input id="account-display-name" class="input w-full" placeholder="표시 이름 (예: OpenAI 개인)" maxlength="100" required></label>
+      <label class="floating-label w-full"><span>결제 화면 주소</span>
+        <input id="account-billing-page-url" type="url" class="input w-full font-mono text-xs" placeholder="결제 화면 주소 (https://...)" maxlength="500"></label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="floating-label w-full"><span>통화</span>
+          <select id="account-currency-code" class="select w-full"></select></label>
+        <label class="floating-label w-full"><span>경고 기준 금액</span>
+          <input id="account-threshold-amount" class="input w-full font-mono" inputmode="decimal" placeholder="경고 기준 금액 (비우면 없음)"></label>
+      </div>
+      <p class="text-xs opacity-70">남은 금액이 경고 기준 이하가 되면 카드에 "낮은 잔액"으로 표시합니다. 통화는 추가한 뒤에는 바꿀 수 없습니다.</p>
+      <label class="floating-label w-full"><span>메모</span>
+        <input id="account-memo" class="input w-full" placeholder="메모 (예: 자동 충전 켜 둠)" maxlength="500"></label>
+      <p id="account-form-error" class="text-sm text-error" hidden></p>
+    </div>
+    <div class="modal-action">
+      <button type="button" id="account-cancel" class="btn btn-ghost">취소</button>
+      <button type="submit" id="account-submit" class="btn btn-primary"><i data-lucide="save" class="size-4"></i>저장</button>
+    </div>
+  </form>
+  <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
+</dialog>
+
+<!-- 잔액 기록 창: 결제 화면 열기 > 본 금액 입력 -->
+<dialog id="balance-modal" class="modal">
+  <form id="balance-form" class="modal-box max-w-md">
+    <h3 class="font-bold text-lg flex items-center gap-2">
+      <i data-lucide="pencil-line" class="size-5 text-primary"></i><span id="balance-modal-title">잔액 기록</span>
+    </h3>
+    <div class="space-y-3 mt-4">
+      <div class="flex items-center justify-between gap-2 text-sm">
+        <span>지금 장부 값 <span id="balance-current-amount" class="font-mono font-bold">-</span></span>
+        <a id="balance-billing-link" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">
+          <i data-lucide="external-link" class="size-4"></i>결제 화면 열기</a>
+      </div>
+      <label class="floating-label w-full"><span id="balance-amount-label">남은 금액</span>
+        <input id="balance-remaining-amount" class="input w-full font-mono text-lg" inputmode="decimal" placeholder="남은 금액" required></label>
+      <label class="floating-label w-full"><span>메모</span>
+        <input id="balance-memo" class="input w-full" placeholder="메모 (예: 20달러 충전)" maxlength="200"></label>
+      <p class="text-xs opacity-70">값이 그대로여도 저장하면 확인한 시각이 지금으로 바뀝니다.</p>
+      <p id="balance-form-error" class="text-sm text-error" hidden></p>
+    </div>
+    <div class="modal-action">
+      <button type="button" id="balance-cancel" class="btn btn-ghost">취소</button>
+      <button type="submit" id="balance-submit" class="btn btn-primary"><i data-lucide="check" class="size-4"></i>기록</button>
+    </div>
+  </form>
+  <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
+</dialog>
+
+<!-- 변경 이력 창 -->
+<dialog id="history-modal" class="modal">
+  <div class="modal-box max-w-2xl">
+    <h3 class="font-bold text-lg flex items-center gap-2">
+      <i data-lucide="history" class="size-5 text-primary"></i><span id="history-modal-title">변경 이력</span>
+    </h3>
+    <div class="overflow-x-auto mt-4">
+      <table class="table table-sm">
+        <thead><tr><th>기록 시각</th><th class="text-right">남은 금액</th><th class="text-right">변화</th><th>메모</th></tr></thead>
+        <tbody id="history-rows"><tr><td colspan="4" class="opacity-60">불러오는 중</td></tr></tbody>
+      </table>
+    </div>
+    <form method="dialog" class="modal-action"><button class="btn btn-ghost btn-sm">닫기</button></form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
+</dialog>
+
+<!-- 삭제 확인 창 (이력까지 함께 삭제) -->
+<dialog id="delete-modal" class="modal">
+  <div class="modal-box max-w-md">
+    <h3 class="font-bold text-lg flex items-center gap-2">
+      <i data-lucide="triangle-alert" class="size-5 text-error"></i><span>항목 삭제</span>
+    </h3>
+    <p class="text-sm mt-3"><span id="delete-account-name" class="font-bold">-</span> 항목과 잔액 변경 이력을 모두 삭제합니다. 되돌릴 수 없습니다.</p>
+    <form method="dialog" class="modal-action">
+      <button id="delete-cancel" value="cancel" class="btn btn-ghost btn-sm">취소</button>
+      <button value="accept" class="btn btn-error btn-sm">삭제</button>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button value="cancel">닫기</button></form>
+</dialog>
+{% endblock %}
+{% block extra_js %}
+<script src="{{ root }}/static/js/ai-credit-common.js?v={{ asset('js/ai-credit-common.js') }}"></script>
+<script src="{{ root }}/static/js/ai-credit.js?v={{ asset('js/ai-credit.js') }}"></script>
+<script src="{{ root }}/static/js/ai-credit-forms.js?v={{ asset('js/ai-credit-forms.js') }}"></script>
+{% endblock %}

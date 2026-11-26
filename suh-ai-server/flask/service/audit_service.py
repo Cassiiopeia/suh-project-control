@@ -27,6 +27,7 @@ class AuditCategory(str, Enum):
     CONTROL_TOWER = "CONTROL_TOWER"
     AI_DB = "AI_DB"
     GBRAIN = "GBRAIN"
+    AI_CREDIT = "AI_CREDIT"
 
 
 class AuditAction(str, Enum):
@@ -124,6 +125,11 @@ class AuditAction(str, Enum):
     GBRAIN_MEMBER_KEY_REVOKE = "GBRAIN_MEMBER_KEY_REVOKE"
     GBRAIN_MEMBER_KEY_REVEAL = "GBRAIN_MEMBER_KEY_REVEAL"
     GBRAIN_MEMBER_KEY_LINK = "GBRAIN_MEMBER_KEY_LINK"
+    # AI 크레딧 장부: 항목 추가 / 수정 / 삭제 / 잔액 기록 (상세는 이름·금액, 비밀 없음)
+    AI_CREDIT_ACCOUNT_CREATE = "AI_CREDIT_ACCOUNT_CREATE"
+    AI_CREDIT_ACCOUNT_UPDATE = "AI_CREDIT_ACCOUNT_UPDATE"
+    AI_CREDIT_ACCOUNT_DELETE = "AI_CREDIT_ACCOUNT_DELETE"
+    AI_CREDIT_BALANCE_RECORD = "AI_CREDIT_BALANCE_RECORD"
 
 
 def record(category: AuditCategory, action: AuditAction, actor_ip: str, detail: dict = None, *,
