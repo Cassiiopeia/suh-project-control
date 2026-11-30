@@ -95,6 +95,12 @@ def gbrain():
                            token_page_settings=describe_token_page_settings(), naming_hints=describe_naming_hints())
 
 
+@admin_bp.route('/admin/ai-credit', methods=['GET'])
+def ai_credit():
+    """AI 크레딧 장부 페이지 (서비스별 남은 크레딧 수동 기록·이력)"""
+    return render_template('admin/ai_credit.html', root='..', active='ai-credit')
+
+
 @admin_bp.route('/admin/ssh-keys', methods=['GET'])
 def ssh_keys():
     """AI 서버 SSH 키 관리 페이지 (공개 키 목록·새 키 만들기·보관 비밀 키 받기·삭제)"""

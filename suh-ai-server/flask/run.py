@@ -73,6 +73,15 @@ if __name__ == '__main__':
     except Exception as e:
         logger.warning(f"[control-tower bootstrap] start failed : {type(e).__name__}")
 
+    # AI 크레딧 자동 수집 (#237, daemon thread — 세션 없으면 아무 일도 하지 않음, 실패해도 서버 기동 계속)
+    try:
+        from config.ai_credit_collector_config import COLLECT_INTERVAL_SECONDS
+        from service.ai_credit_collector_service import start_ai_credit_collection
+        start_ai_credit_collection()
+        logger.info(f"[ai credit collect] scheduler started ({COLLECT_INTERVAL_SECONDS}s interval)")
+    except Exception as e:
+        logger.warning(f"[ai credit collect] start failed : {type(e).__name__}")
+
     # Start production server
     serve(
         app,

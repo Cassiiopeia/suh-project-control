@@ -170,3 +170,25 @@ def test_ai_db_page는_팀원_읽기_권한_대신_팀_브레인_토큰으로_�
     script = (Path(__file__).resolve().parent.parent / 'static' / 'js' / 'ai-db.js').read_text(encoding='utf-8')
     for removed_text in ('gbrain-grant-reader', 'gbrain-revoke-reader', '/gbrain/readers/', '팀원 읽기 권한 주기'):
         assert removed_text not in script
+
+
+def test_ai_credit_page_renders(client):
+    """#236: AI 크레딧 장부 화면 (요약·카드 영역, 창 4개, 스크립트 3개)"""
+    resp = client.get('/admin/ai-credit')
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert 'AI 크레딧' in body
+    for element_id in ('credit-summary', 'account-cards', 'account-modal', 'balance-modal',
+                       'history-modal', 'delete-modal', 'collector-rows', 'collector-run', 'session-modal'):
+        assert f'id="{element_id}"' in body
+    for script_name in ('ai-credit-common.js', 'ai-credit.js', 'ai-credit-forms.js', 'ai-credit-collector.js'):
+        assert script_name in body
+    assert not EMOJI_RE.search(body)
+
+
+def test_ai_credit_scripts_use_authenticated_fetch_only():
+    """flask/CLAUDE.md: 관리 화면 JS 는 apiFetch 만 사용 (네이티브 fetch 는 X-API-Key 누락 > 401)"""
+    script_dir = Path(__file__).resolve().parent.parent / 'static' / 'js'
+    for script_name in ('ai-credit-common.js', 'ai-credit.js', 'ai-credit-forms.js', 'ai-credit-collector.js'):
+        script = (script_dir / script_name).read_text(encoding='utf-8')
+        assert not re.search(r'(?<![A-Za-z])fetch\(', script), f'{script_name} 에 네이티브 fetch 사용'
