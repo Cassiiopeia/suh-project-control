@@ -6,6 +6,7 @@ import os
 
 from flask import Blueprint, render_template
 
+from config.ssh_key_config import describe_page_settings as describe_ssh_key_page_settings
 from service.gbrain_instance import describe_naming_hints, describe_token_page_settings
 
 admin_bp = Blueprint('admin', __name__)
@@ -98,6 +99,13 @@ def gbrain():
 def ai_credit():
     """AI 크레딧 장부 페이지 (서비스별 남은 크레딧 수동 기록·이력)"""
     return render_template('admin/ai_credit.html', root='..', active='ai-credit')
+
+
+@admin_bp.route('/admin/ssh-keys', methods=['GET'])
+def ssh_keys():
+    """AI 서버 SSH 키 관리 페이지 (공개 키 목록·새 키 만들기·보관 비밀 키 받기·삭제)"""
+    return render_template('admin/ssh_keys.html', root='..', active='ssh-keys',
+                           ssh_key_page_settings=describe_ssh_key_page_settings())
 
 
 @admin_bp.route('/admin/models', methods=['GET'])

@@ -14,6 +14,7 @@
     AI_DB: { label: 'AI 서버 DB', badge: 'badge-error' },
     GBRAIN: { label: 'gbrain 서버', badge: 'badge-primary' },
     AI_CREDIT: { label: 'AI 크레딧', badge: 'badge-accent' },
+    SSH_KEY: { label: 'SSH 키', badge: 'badge-warning' },
   };
 
   var ACTION_LABELS = {
@@ -104,6 +105,11 @@
     AI_CREDIT_SESSION_UPLOAD: 'AI 크레딧 수집 세션 올리기',
     AI_CREDIT_SESSION_DELETE: 'AI 크레딧 수집 세션 삭제',
     AI_CREDIT_COLLECT_RUN: 'AI 크레딧 지금 수집',
+    SSH_KEY_ADD: 'SSH 키 등록',
+    SSH_KEY_UPDATE: 'SSH 키 이름·용도 변경',
+    SSH_KEY_DELETE: 'SSH 키 삭제',
+    SSH_KEY_VAULT_DOWNLOAD: 'SSH 보관 비밀 키 받기',
+    SSH_KEY_VAULT_REPLACE: 'SSH 보관 비밀 키 다시 잠그기',
   };
 
   // 카테고리 선택 시 행위 셀렉트를 해당 카테고리 것만으로 좁힌다
@@ -137,6 +143,7 @@
     AI_CREDIT: ['AI_CREDIT_ACCOUNT_CREATE', 'AI_CREDIT_ACCOUNT_UPDATE', 'AI_CREDIT_ACCOUNT_DELETE',
                 'AI_CREDIT_BALANCE_RECORD', 'AI_CREDIT_SESSION_UPLOAD', 'AI_CREDIT_SESSION_DELETE',
                 'AI_CREDIT_COLLECT_RUN'],
+    SSH_KEY: ['SSH_KEY_ADD', 'SSH_KEY_UPDATE', 'SSH_KEY_DELETE', 'SSH_KEY_VAULT_DOWNLOAD', 'SSH_KEY_VAULT_REPLACE'],
   };
 
   var KST_FMT = new Intl.DateTimeFormat('ko-KR', {

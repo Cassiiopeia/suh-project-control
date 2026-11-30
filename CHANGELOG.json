@@ -1,14 +1,61 @@
 {
   "metadata": {
-    "lastUpdated": "2026-11-24T07:43:23Z",
-    "currentVersion": "2.0.106",
+    "lastUpdated": "2026-11-30T09:04:21Z",
+    "currentVersion": "2.0.108",
     "projectType": "python",
-    "totalReleases": 102,
+    "totalReleases": 104,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.108",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-11-30",
+      "pr_number": 242,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **버그 수정**\n  * SSH 키 화면의 마지막 접속 시각이 갱신되지 않던 문제 수정",
+      "parsed_changes": {
+        "버그_수정": {
+          "title": "버그 수정",
+          "items": [
+            "SSH 키 화면의 마지막 접속 시각이 갱신되지 않던 문제 수정"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
+    {
+      "version": "2.0.107",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-11-30",
+      "pr_number": 240,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **새 기능**\n  * AI 서버 SSH 키 화면 추가: 등록된 키 목록, 지문, 마지막 접속 확인\n  * 브라우저에서 새 SSH 키를 만들고 비밀 키 파일을 바로 다운로드\n  * 비밀 키를 관리자 키로 잠가 보관하고 나중에 다시 다운로드\n  * 공개 키 붙여넣기로 직접 만든 키 등록, 이름·용도 변경, 삭제\n\n* **기타**\n  * 배포 작업이 SSH 키로도 서버에 접속할 수 있게 설정 추가",
+      "parsed_changes": {
+        "새_기능": {
+          "title": "새 기능",
+          "items": [
+            "AI 서버 SSH 키 화면 추가: 등록된 키 목록, 지문, 마지막 접속 확인",
+            "브라우저에서 새 SSH 키를 만들고 비밀 키 파일을 바로 다운로드",
+            "비밀 키를 관리자 키로 잠가 보관하고 나중에 다시 다운로드",
+            "공개 키 붙여넣기로 직접 만든 키 등록, 이름·용도 변경, 삭제"
+          ]
+        },
+        "기타": {
+          "title": "기타",
+          "items": [
+            "배포 작업이 SSH 키로도 서버에 접속할 수 있게 설정 추가"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.106",
       "project_type": "python",

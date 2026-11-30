@@ -28,6 +28,7 @@ class AuditCategory(str, Enum):
     AI_DB = "AI_DB"
     GBRAIN = "GBRAIN"
     AI_CREDIT = "AI_CREDIT"
+    SSH_KEY = "SSH_KEY"
 
 
 class AuditAction(str, Enum):
@@ -134,6 +135,12 @@ class AuditAction(str, Enum):
     AI_CREDIT_SESSION_UPLOAD = "AI_CREDIT_SESSION_UPLOAD"
     AI_CREDIT_SESSION_DELETE = "AI_CREDIT_SESSION_DELETE"
     AI_CREDIT_COLLECT_RUN = "AI_CREDIT_COLLECT_RUN"
+    # SSH 키 (#238): 등록 / 이름·용도 변경 / 삭제 / 보관 암호문 받기 / 다시 잠그기 (지문·이름·용도만 기록)
+    SSH_KEY_ADD = "SSH_KEY_ADD"
+    SSH_KEY_UPDATE = "SSH_KEY_UPDATE"
+    SSH_KEY_DELETE = "SSH_KEY_DELETE"
+    SSH_KEY_VAULT_DOWNLOAD = "SSH_KEY_VAULT_DOWNLOAD"
+    SSH_KEY_VAULT_REPLACE = "SSH_KEY_VAULT_REPLACE"
 
 
 def record(category: AuditCategory, action: AuditAction, actor_ip: str, detail: dict = None, *,
