@@ -9,7 +9,7 @@ import subprocess
 import threading
 from datetime import datetime, timedelta, timezone
 
-from config.ssh_key_config import (LOGIN_SCAN_FIRST_MAX_EVENTS, LOGIN_SCAN_MIN_INTERVAL_SECONDS,
+from config.ssh_key_config import (LOGIN_SCAN_MAX_EVENTS, LOGIN_SCAN_MIN_INTERVAL_SECONDS,
                                    LOGIN_SCAN_TIMEOUT_SECONDS, SSHD_LOG_NAME)
 from service.ssh_key.ssh_key_vault_store import SCAN_STATE_LAST_RECORD_ID, SCAN_STATE_LAST_SCANNED_AT
 
@@ -17,11 +17,12 @@ logger = logging.getLogger(__name__)
 
 UTC_TEXT_FORMAT = '%Y-%m-%dT%H:%M:%SZ'
 # 출력 줄 2종: A<TAB>레코드ID<TAB>UTC시각<TAB>메시지 / M<TAB>마지막 레코드ID
+# 한 번에 최신 N건까지만 (무작위 대입이 시간당 수만 건 > 밀린 양 전체를 읽으면 제한 시간 초과, 그 사이 접속은 건너뜀)
 SCAN_SCRIPT_TEMPLATE = (
     "$ErrorActionPreference='Stop'; $last={last_record_id}; $max=$last; "
-    "if ($last -gt 0) {{ $events = Get-WinEvent -LogName '{log_name}' "
+    "if ($last -gt 0) {{ $events = Get-WinEvent -LogName '{log_name}' -MaxEvents {max_events} "
     "-FilterXPath \"*[System[EventRecordID>$last]]\" -ErrorAction SilentlyContinue }} "
-    "else {{ $events = Get-WinEvent -LogName '{log_name}' -MaxEvents {first_max_events} "
+    "else {{ $events = Get-WinEvent -LogName '{log_name}' -MaxEvents {max_events} "
     "-ErrorAction SilentlyContinue }}; "
     "foreach ($e in $events) {{ if ($e.RecordId -gt $max) {{ $max = $e.RecordId }}; "
     "$p = $e.Properties[1].Value; if ($p -like 'Accepted publickey*') {{ "
@@ -33,7 +34,7 @@ ACCEPTED_PATTERN = re.compile(r'^Accepted publickey for (\S+) from \S+ port \d+ 
 
 def build_scan_script(last_record_id: int) -> str:
     return SCAN_SCRIPT_TEMPLATE.format(last_record_id=int(last_record_id), log_name=SSHD_LOG_NAME,
-                                       first_max_events=LOGIN_SCAN_FIRST_MAX_EVENTS)
+                                       max_events=LOGIN_SCAN_MAX_EVENTS)
 
 
 def parse_scan_output(output_text: str, previous_record_id: int) -> tuple[list[tuple[str, str, str]], int]:

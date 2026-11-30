@@ -46,11 +46,11 @@ VAULT_KDF_NAME = 'PBKDF2-SHA256'
 VAULT_MIN_KDF_ITERATIONS = 600000
 VAULT_CIPHER_NAME = 'AES-256-GCM'
 
-# sshd 접속 기록 스캔: OpenSSH/Operational 로그, 최소 간격, 첫 스캔 최대 건수, 제한 시간
+# sshd 접속 기록 스캔: OpenSSH/Operational 로그, 최소 간격, 한 번에 읽는 최신 건수(약 10초), 제한 시간
 SSHD_LOG_NAME = 'OpenSSH/Operational'
 LOGIN_SCAN_MIN_INTERVAL_SECONDS = 120
-LOGIN_SCAN_FIRST_MAX_EVENTS = 50000
-LOGIN_SCAN_TIMEOUT_SECONDS = 25
+LOGIN_SCAN_MAX_EVENTS = 50000
+LOGIN_SCAN_TIMEOUT_SECONDS = 60
 
 
 def get_authorized_keys_path() -> str:
