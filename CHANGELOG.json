@@ -1,14 +1,34 @@
 {
   "metadata": {
-    "lastUpdated": "2026-11-30T09:04:21Z",
-    "currentVersion": "2.0.108",
+    "lastUpdated": "2026-11-30T22:31:47Z",
+    "currentVersion": "2.0.109",
     "projectType": "python",
-    "totalReleases": 104,
+    "totalReleases": 105,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.109",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-11-30",
+      "pr_number": 244,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **새 기능**\n  * AI 크레딧 화면에서 서비스별 남은 크레딧과 이력 확인\n  * OpenAI·Claude 남은 크레딧 자동 수집 추가",
+      "parsed_changes": {
+        "새_기능": {
+          "title": "새 기능",
+          "items": [
+            "AI 크레딧 화면에서 서비스별 남은 크레딧과 이력 확인",
+            "OpenAI·Claude 남은 크레딧 자동 수집 추가"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.108",
       "project_type": "python",
