@@ -148,5 +148,8 @@ def test_scan_output_parsing_and_last_login(tmp_path):
     assert '$last=150;' in powershell.scripts[-1]
 
 
-def test_build_scan_script_first_run_uses_max_events():
-    assert '-MaxEvents' in build_scan_script(0) and 'EventRecordID' in build_scan_script(5)
+def test_build_scan_script_always_caps_event_count():
+    """밀린 로그가 많아도 한 번에 최신 N건만 읽어야 제한 시간 안에 끝남 (첫 스캔·이어 읽기 공통)"""
+    assert '-MaxEvents 50000' in build_scan_script(0)
+    incremental = build_scan_script(5)
+    assert 'EventRecordID>$last' in incremental and incremental.count('-MaxEvents 50000') == 2
