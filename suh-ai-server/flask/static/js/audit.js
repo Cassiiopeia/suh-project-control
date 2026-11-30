@@ -13,6 +13,7 @@
     CONTROL_TOWER: { label: '관제소', badge: 'badge-success' },
     AI_DB: { label: 'AI 서버 DB', badge: 'badge-error' },
     GBRAIN: { label: 'gbrain 서버', badge: 'badge-primary' },
+    SSH_KEY: { label: 'SSH 키', badge: 'badge-warning' },
   };
 
   var ACTION_LABELS = {
@@ -96,6 +97,11 @@
     GBRAIN_MEMBER_KEY_REVOKE: 'gbrain 팀원 키 폐기',
     GBRAIN_MEMBER_KEY_REVEAL: 'gbrain 팀원 키 다시 보기',
     GBRAIN_MEMBER_KEY_LINK: 'gbrain 기존 토큰 팀원 연결',
+    SSH_KEY_ADD: 'SSH 키 등록',
+    SSH_KEY_UPDATE: 'SSH 키 이름·용도 변경',
+    SSH_KEY_DELETE: 'SSH 키 삭제',
+    SSH_KEY_VAULT_DOWNLOAD: 'SSH 보관 비밀 키 받기',
+    SSH_KEY_VAULT_REPLACE: 'SSH 보관 비밀 키 다시 잠그기',
   };
 
   // 카테고리 선택 시 행위 셀렉트를 해당 카테고리 것만으로 좁힌다
@@ -126,6 +132,7 @@
              'GBRAIN_TOKEN_CREATE', 'GBRAIN_TOKEN_REVOKE', 'GBRAIN_TEAM_CREATE',
              'GBRAIN_MEMBER_CREATE', 'GBRAIN_MEMBER_UPDATE', 'GBRAIN_MEMBER_END', 'GBRAIN_MEMBER_KEY_CREATE',
              'GBRAIN_MEMBER_KEY_REVOKE', 'GBRAIN_MEMBER_KEY_REVEAL', 'GBRAIN_MEMBER_KEY_LINK'],
+    SSH_KEY: ['SSH_KEY_ADD', 'SSH_KEY_UPDATE', 'SSH_KEY_DELETE', 'SSH_KEY_VAULT_DOWNLOAD', 'SSH_KEY_VAULT_REPLACE'],
   };
 
   var KST_FMT = new Intl.DateTimeFormat('ko-KR', {
