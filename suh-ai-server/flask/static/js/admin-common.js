@@ -6,6 +6,9 @@
     return localStorage.getItem(KEY_STORAGE) || '';
   }
 
+  /* 브라우저에 저장된 관리자 키 (SSH 키 보관함 암호화에 사용, ssh-key-vault-flow.js) */
+  window.getAdminApiKey = getApiKey;
+
   function showKeyModal() {
     document.getElementById('api-key-modal').showModal();
   }

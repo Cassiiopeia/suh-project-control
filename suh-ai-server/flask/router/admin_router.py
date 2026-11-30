@@ -6,6 +6,7 @@ import os
 
 from flask import Blueprint, render_template
 
+from config.ssh_key_config import describe_page_settings as describe_ssh_key_page_settings
 from service.gbrain_instance import describe_naming_hints, describe_token_page_settings
 
 admin_bp = Blueprint('admin', __name__)
@@ -92,6 +93,13 @@ def gbrain():
     """gbrain HTTP 서버(MCP) 관리 페이지 (상태·제어·로그·관리자 화면 로그인·토큰·팀 브레인)"""
     return render_template('admin/gbrain.html', root='..', active='gbrain',
                            token_page_settings=describe_token_page_settings(), naming_hints=describe_naming_hints())
+
+
+@admin_bp.route('/admin/ssh-keys', methods=['GET'])
+def ssh_keys():
+    """AI 서버 SSH 키 관리 페이지 (공개 키 목록·새 키 만들기·보관 비밀 키 받기·삭제)"""
+    return render_template('admin/ssh_keys.html', root='..', active='ssh-keys',
+                           ssh_key_page_settings=describe_ssh_key_page_settings())
 
 
 @admin_bp.route('/admin/models', methods=['GET'])

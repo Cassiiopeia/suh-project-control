@@ -1,0 +1,79 @@
+{% extends "admin/base.html" %}
+{% block title %}SSH 키 관리 | SUH AI Server{% endblock %}
+{% block page_title %}AI 서버 SSH 키{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-5xl mx-auto">
+
+  <!-- HTTPS 가 아니면 키 만들기·받기 막음 (ssh-keys.js) -->
+  <div id="ssh-https-warning" class="alert alert-error text-sm" hidden>
+    <i data-lucide="shield-alert" class="size-5"></i>
+    <span>HTTPS 주소로 열어야 키를 만들고 받을 수 있어요. (SSHKEY-HTTPS-001)</span>
+  </div>
+
+  <!-- 카드 1: 등록된 키 -->
+  <div class="card bg-base-100 shadow border border-base-300">
+    <div class="card-body">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="card-title text-base flex items-center gap-2">
+          <i data-lucide="key-square" class="size-5 text-primary"></i>등록된 키
+          <span id="ssh-key-count" class="badge badge-ghost badge-sm">-</span>
+        </h2>
+        <div class="flex flex-wrap gap-2">
+          <button id="ssh-key-paste-open" class="btn btn-outline btn-sm">
+            <i data-lucide="clipboard-paste" class="size-4"></i>공개 키 붙여넣기
+          </button>
+          <button id="ssh-key-create-open" class="btn btn-primary btn-sm">
+            <i data-lucide="plus" class="size-4"></i>새 키 만들기
+          </button>
+        </div>
+      </div>
+      <p class="text-xs opacity-60 mt-1">
+        <span class="font-mono">{{ ssh_key_page_settings.user }}@{{ ssh_key_page_settings.host }}:{{ ssh_key_page_settings.port }}</span>
+        에 이 키로 접속할 수 있어요. 관리자 키를 아는 사람은 보관한 비밀 키를 받을 수 있어요.
+      </p>
+      <div id="ssh-key-unreadable" class="alert alert-warning text-xs py-2 mt-2" hidden>
+        <i data-lucide="alert-triangle" class="size-4"></i><span id="ssh-key-unreadable-text"></span>
+      </div>
+      <div id="ssh-key-list" class="divide-y divide-base-300 mt-3">
+        <div class="text-sm opacity-60 py-6 text-center">불러오는 중…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카드 2: 새 컴퓨터 등록하는 법 (직접 만든 키) -->
+  <div class="card bg-base-100 shadow border border-base-300">
+    <div class="card-body">
+      <h2 class="card-title text-base flex items-center gap-2">
+        <i data-lucide="laptop" class="size-5 text-primary"></i>새 컴퓨터 등록하는 법
+      </h2>
+      <ol class="list-decimal pl-5 space-y-3 text-sm mt-2">
+        <li>
+          새 컴퓨터의 터미널에서 키를 만들어요.
+          <pre class="bg-base-200 rounded-lg p-2 mt-1 text-xs overflow-x-auto"><code>ssh-keygen -t ed25519 -C "내-컴퓨터-이름"</code></pre>
+          <span class="text-xs opacity-70">저장 위치를 물으면 Enter 를 눌러요. <b>이미 있다(Overwrite?)고 물으면 꼭 n 을 눌러요.</b> 덮어쓰면 그 컴퓨터의 다른 접속이 끊겨요.</span>
+        </li>
+        <li>
+          공개 키를 화면에 띄워 복사해요. (끝이 <span class="font-mono">.pub</span> 인 파일이에요)
+          <pre class="bg-base-200 rounded-lg p-2 mt-1 text-xs overflow-x-auto"><code>cat ~/.ssh/id_ed25519.pub</code></pre>
+        </li>
+        <li>위의 <b>공개 키 붙여넣기</b>를 눌러 붙여 넣고 기기 이름을 써요.</li>
+        <li>
+          접속해 봐요.
+          <pre class="bg-base-200 rounded-lg p-2 mt-1 text-xs overflow-x-auto"><code>ssh -p {{ ssh_key_page_settings.port }} {{ ssh_key_page_settings.user }}@{{ ssh_key_page_settings.host }}</code></pre>
+        </li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+{% include "admin/ssh_keys/dialogs.html" %}
+{% include "admin/ssh_keys/result_dialogs.html" %}
+{% endblock %}
+{% block extra_js %}
+<!-- 안내 기준 값 (서버 설정이 원본, ssh_key_config.describe_page_settings) -->
+<script id="ssh-key-page-settings" type="application/json">{{ ssh_key_page_settings | tojson }}</script>
+<script src="{{ root }}/static/js/ssh-key-crypto.js?v={{ asset('js/ssh-key-crypto.js') }}"></script>
+<script src="{{ root }}/static/js/ssh-key-guides.js?v={{ asset('js/ssh-key-guides.js') }}"></script>
+<script src="{{ root }}/static/js/ssh-key-vault-flow.js?v={{ asset('js/ssh-key-vault-flow.js') }}"></script>
+<script src="{{ root }}/static/js/ssh-keys.js?v={{ asset('js/ssh-keys.js') }}"></script>
+{% endblock %}

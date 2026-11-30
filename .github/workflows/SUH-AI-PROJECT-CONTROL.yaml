@@ -33,10 +33,14 @@
 # - main, deploy 브랜치에 push 시 자동 실행
 # - workflow_dispatch를 통한 수동 실행
 #
+# 서버 접속 방식 (#238): 저장소 변수 AI_SERVER_SSH_AUTH_METHOD = password(기본) | key
+# - key: SSH_KEY 비밀 키로만 접속 (비밀번호 미사용), 공개 키는 관제소 SSH 키 화면에 "자동 배포 (CI)" 로 등록
+#
 # 필요한 Secrets:
 # - SERVER_HOST: Windows 서버 호스트 주소
 # - SERVER_USER: Windows 서버 사용자명
-# - SERVER_PASSWORD: Windows 서버 비밀번호
+# - SERVER_PASSWORD: Windows 서버 비밀번호 (password 방식)
+# - SSH_KEY: 배포 전용 ed25519 비밀 키 (key 방식)
 # - OLLAMA_API_KEY_LIST: Nginx 인증용 API 키 리스트 (쉼표 구분)
 #
 # ===================================================================
@@ -51,6 +55,8 @@ on:
 env:
   # Windows 서버 sshd 포트
   SERVER_SSH_PORT: 2023
+  # 접속 방식: password(기본) | key (저장소 변수로 전환, #238)
+  SSH_AUTH_METHOD: ${{ vars.AI_SERVER_SSH_AUTH_METHOD || 'password' }}
   # 접속 단계 재시도: 최대 시도 횟수, 시도 간격 (30초)
   SSH_RETRY_ATTEMPT_LIMIT: 6
   SSH_RETRY_DELAY_MILLISECONDS: 30000
@@ -112,7 +118,8 @@ jobs:
             host: ${{ toJSON(secrets.SERVER_HOST) }}
             username: ${{ toJSON(secrets.SERVER_USER) }}
             port: ${{ env.SERVER_SSH_PORT }}
-            password: ${{ toJSON(secrets.SERVER_PASSWORD) }}
+            password: ${{ env.SSH_AUTH_METHOD == 'key' && '""' || toJSON(secrets.SERVER_PASSWORD) }}
+            key: ${{ env.SSH_AUTH_METHOD == 'key' && toJSON(secrets.SSH_KEY) || '""' }}
             source: "suh-ai-server"
             target: "C:/AI/"
             rm: false
@@ -138,6 +145,7 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
 
       - name: Nginx 설정 적용 및 재시작
         run: .github/scripts/ssh_with_retry.sh 'powershell -ExecutionPolicy Bypass -File "C:\AI\suh-ai-server\scripts\deploy-nginx.ps1"'
@@ -145,6 +153,7 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
 
       - name: Flask 서버 재시작
         run: .github/scripts/ssh_with_retry.sh 'powershell -ExecutionPolicy Bypass -File "C:\AI\suh-ai-server\scripts\deploy-flask.ps1"'
@@ -152,6 +161,7 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
 
       - name: TTS 사전준비 스크립트 실행
         run: .github/scripts/ssh_with_retry.sh 'powershell -ExecutionPolicy Bypass -File "C:\AI\suh-ai-server\scripts\deploy-tts.ps1"'
@@ -159,3 +169,4 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
