@@ -22,8 +22,8 @@ def test_anthropic_reads_only_prepaid_organizations():
 
 
 def test_anthropic_balance_converts_cents():
-    balance = browser_client.to_anthropic_balance(ANTHROPIC_ORGANIZATIONS[1], {'amount': 9411, 'currency': 'USD'})
-    assert balance == browser_client.CollectedBalance('org-prepaid', 'Saechan', Decimal('94.11'), 'USD', True)
+    balance = browser_client.to_anthropic_balance(ANTHROPIC_ORGANIZATIONS[1], {'amount': 1234, 'currency': 'USD'})
+    assert balance == browser_client.CollectedBalance('org-prepaid', 'Saechan', Decimal('12.34'), 'USD', True)
 
 
 def test_anthropic_balance_format_change_raises_browser_error():
@@ -47,10 +47,10 @@ def test_openai_login_payload_without_session_means_login_required():
 
 def test_openai_balance_marks_organizations_that_never_had_credits():
     funded = browser_client.to_openai_balance({'id': 'org-a', 'title': 'Personal'},
-                                              {'total_available': 18.44513615, 'total_granted': 39.0})
+                                              {'total_available': 12.34567891, 'total_granted': 50.0})
     empty = browser_client.to_openai_balance({'id': 'org-b', 'title': 'Personal'},
                                              {'total_available': 0, 'total_granted': 0})
-    assert (funded.remaining_amount, funded.has_credit_history) == (Decimal('18.44513615'), True)
+    assert (funded.remaining_amount, funded.has_credit_history) == (Decimal('12.34567891'), True)
     assert (empty.remaining_amount, empty.has_credit_history) == (Decimal('0'), False)
     with pytest.raises(browser_client.CollectorBrowserError):
         browser_client.to_openai_balance({'id': 'org-a', 'title': 'Personal'}, {'error': 'x'})

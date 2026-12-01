@@ -82,6 +82,15 @@ if __name__ == '__main__':
     except Exception as e:
         logger.warning(f"[ai credit collect] start failed : {type(e).__name__}")
 
+    # AI 크레딧 디스코드 알림 (#248, daemon thread — 실패해도 서버 기동 계속)
+    try:
+        from config.ai_credit_alert_config import CHECK_INTERVAL_SECONDS
+        from service.ai_credit_alert_service import start_ai_credit_alerts
+        start_ai_credit_alerts()
+        logger.info(f"[ai credit alert] scheduler started ({CHECK_INTERVAL_SECONDS}s interval)")
+    except Exception as e:
+        logger.warning(f"[ai credit alert] start failed : {type(e).__name__}")
+
     # Start production server
     serve(
         app,
