@@ -1,14 +1,33 @@
 {
   "metadata": {
-    "lastUpdated": "2026-11-30T22:31:47Z",
-    "currentVersion": "2.0.109",
+    "lastUpdated": "2026-12-01T11:29:05Z",
+    "currentVersion": "2.0.110",
     "projectType": "python",
-    "totalReleases": 105,
+    "totalReleases": 106,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.110",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-01",
+      "pr_number": 250,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **버그 수정**\n  * AI 크레딧 자동 수집 표가 모바일에서 잘리던 문제 수정",
+      "parsed_changes": {
+        "버그_수정": {
+          "title": "버그 수정",
+          "items": [
+            "AI 크레딧 자동 수집 표가 모바일에서 잘리던 문제 수정"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.109",
       "project_type": "python",
