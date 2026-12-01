@@ -16,6 +16,10 @@
   };
   const NO_SESSION_BADGE = { label: '세션 없음', badgeClass: 'badge-ghost', icon: 'circle-off' };
 
+  // 좁은 화면: 행 > 2칸 격자(서비스·상태 / 마지막 수집 / 세션 시각 / 버튼), 머리글 숨김은 ai_credit.html (#246)
+  const PROVIDER_ROW_CLASS = 'max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center';
+  const MOMENT_CELL_CLASS = 'text-xs max-sm:col-span-2 max-sm:py-0.5';
+
   let collector = { providers: [], is_running: false, is_secret_configured: true, interval_hours: 0 };
   // 세션을 올리는 중인 제공자 코드
   let uploadingProviderCode = null;
@@ -54,15 +58,20 @@
     const badge = provider.has_session ? (STATUS_BADGES[provider.status] || STATUS_BADGES.never) : NO_SESSION_BADGE;
     const errorHint = provider.status === 'failed' && provider.last_error
       ? ' <span class="text-xs opacity-60">[' + escapeHtml(provider.last_error) + ']</span>' : '';
-    return '<tr data-provider-code="' + escapeHtml(provider.provider) + '">' +
+    return '<tr class="' + PROVIDER_ROW_CLASS + '" data-provider-code="' + escapeHtml(provider.provider) + '">' +
       '<td class="font-bold">' + escapeHtml(provider.provider_label) + '</td>' +
-      '<td><span class="badge ' + badge.badgeClass + ' badge-sm gap-1"><i data-lucide="' + badge.icon + '" class="size-3"></i>' + badge.label + '</span>' + errorHint + '</td>' +
-      '<td class="text-xs">' + renderMoment(provider.last_collected_at) + '</td>' +
-      '<td class="text-xs">' + renderMoment(provider.uploaded_at) + '</td>' +
-      '<td class="text-right whitespace-nowrap">' +
+      '<td class="max-sm:text-right"><span class="badge ' + badge.badgeClass + ' badge-sm gap-1 whitespace-nowrap"><i data-lucide="' + badge.icon + '" class="size-3"></i>' + badge.label + '</span>' + errorHint + '</td>' +
+      renderMomentCell('마지막 수집', provider.last_collected_at) +
+      renderMomentCell('세션 올린 시각', provider.uploaded_at) +
+      '<td class="text-right whitespace-nowrap max-sm:col-span-2">' +
         '<button class="btn btn-ghost btn-xs" data-action="upload"><i data-lucide="upload" class="size-3"></i>세션 올리기</button>' +
         (provider.has_session ? '<button class="btn btn-ghost btn-xs text-error" data-action="delete-session" aria-label="세션 삭제"><i data-lucide="trash-2" class="size-3"></i></button>' : '') +
       '</td></tr>';
+  }
+
+  // 좁은 화면은 머리글이 없어 칸 안에 라벨 표시
+  function renderMomentCell(label, isoText) {
+    return '<td class="' + MOMENT_CELL_CLASS + '"><span class="sm:hidden opacity-60">' + label + ' </span>' + renderMoment(isoText) + '</td>';
   }
 
   function renderMoment(isoText) {
