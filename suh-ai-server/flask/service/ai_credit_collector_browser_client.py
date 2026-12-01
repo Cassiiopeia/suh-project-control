@@ -19,7 +19,7 @@ NEW_HEADLESS_CHANNEL = 'chromium'
 BROWSER_LOCALE = 'en-US'
 ANTHROPIC_BILLING_URL = 'https://platform.claude.com/settings/billing'
 ANTHROPIC_ORGANIZATIONS_PATH = '/api/organizations'
-# 조직별 선불 크레딧: {"amount": 9411, "currency": "USD"} (amount 는 센트)
+# 조직별 선불 크레딧: {"amount": 1234, "currency": "USD"} (amount 는 센트)
 ANTHROPIC_PREPAID_CREDITS_PATH = '/api/organizations/{organization_id}/prepaid/credits'
 # 선불 크레딧을 쓰는 조직의 billing_type (구독 조직 stripe_subscription 은 크레딧 조회 403)
 ANTHROPIC_PREPAID_BILLING_TYPE = 'prepaid'
@@ -27,7 +27,7 @@ ANTHROPIC_MINOR_UNITS_PER_UNIT = 100
 OPENAI_BILLING_URL = 'https://platform.openai.com/settings/organization/billing/overview'
 # 재진입 때 화면이 받는 로그인 응답: user.session.sensitive_id(세션 키) + user.orgs.data(조직 목록)
 OPENAI_LOGIN_RESPONSE_MARKER = '/v1/dashboard/onboarding/login'
-# 조직별 크레딧 요약: {"total_available": 18.44, "total_granted": 39.0}
+# 조직별 크레딧 요약: {"total_available": 12.34, "total_granted": 50.0}
 OPENAI_CREDIT_GRANTS_URL = 'https://api.openai.com/v1/dashboard/billing/credit_grants'
 OPENAI_CURRENCY_CODE = 'USD'
 # 로그인 화면의 "기억된 계정" 버튼: 이름에 이메일이 들어 있음 (다른 버튼은 Continue with ...)

@@ -69,20 +69,20 @@ def collect(external_account_id, amount, can_create_account=True, account_name='
 
 def test_single_manual_account_is_linked_instead_of_creating_a_copy(ledger):
     ledger.accounts = {2: build_account(2)}
-    account = collect('org-a', '18.44513615')
+    account = collect('org-a', '12.34567891')
     assert account['id'] == 2 and account['is_auto_collected'] is True
     assert ledger.accounts[2].external_account_id == 'org-a'
-    assert ledger.recorded == [(2, Decimal('18.45'), '자동 수집')]
+    assert ledger.recorded == [(2, Decimal('12.35'), '자동 수집')]
 
 
 def test_unchanged_amount_only_updates_checked_time(ledger):
-    ledger.accounts = {2: build_account(2, remaining_amount=Decimal('18.45'), external_account_id='org-a')}
-    collect('org-a', '18.445')
+    ledger.accounts = {2: build_account(2, remaining_amount=Decimal('12.35'), external_account_id='org-a')}
+    collect('org-a', '12.345')
     assert ledger.recorded == [] and ledger.touched == [2]
 
 
 def test_changed_amount_adds_history(ledger):
-    ledger.accounts = {2: build_account(2, remaining_amount=Decimal('18.45'), external_account_id='org-a')}
+    ledger.accounts = {2: build_account(2, remaining_amount=Decimal('12.35'), external_account_id='org-a')}
     collect('org-a', '17.90')
     assert ledger.recorded == [(2, Decimal('17.90'), '자동 수집')] and ledger.touched == []
 

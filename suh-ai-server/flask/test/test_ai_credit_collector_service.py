@@ -105,7 +105,7 @@ def test_collect_provider_records_balances_largest_first_and_refreshes_session(s
     collector_service.save_session('openai', {'cookies': [OPENAI_COOKIE]})
     rotated_cookie = dict(OPENAI_COOKIE, value='rotated-value')
     balances = [CollectedBalance('org-small', 'Personal', Decimal('0'), 'USD', False),
-                CollectedBalance('org-big', 'Personal', Decimal('18.445'), 'USD', True)]
+                CollectedBalance('org-big', 'Personal', Decimal('12.345'), 'USD', True)]
     monkeypatch.setattr(collector_service.browser_client, 'collect_balances',
                         lambda provider, state: (balances, {'cookies': [rotated_cookie, GOOGLE_COOKIE], 'origins': []}))
     recorded = []
@@ -117,7 +117,7 @@ def test_collect_provider_records_balances_largest_first_and_refreshes_session(s
     monkeypatch.setattr(collector_service.ai_credit_service, 'record_collected_balance', record)
     result = collector_service.collect_provider('openai')
     assert result['status'] == STATUS_OK
-    assert recorded == [('openai', 'org-big', Decimal('18.445'), True), ('openai', 'org-small', Decimal('0'), False)]
+    assert recorded == [('openai', 'org-big', Decimal('12.345'), True), ('openai', 'org-small', Decimal('0'), False)]
     assert sessions.results == [('openai', STATUS_OK, '')]
     # 브라우저가 갱신한 쿠키로 교체, 다른 도메인 쿠키는 저장 안 함
     assert [cookie['value'] for cookie in stored_state(sessions, 'openai')['cookies']] == ['rotated-value']
