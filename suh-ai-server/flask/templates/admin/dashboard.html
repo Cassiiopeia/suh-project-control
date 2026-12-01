@@ -1,0 +1,243 @@
+{% extends "admin/base.html" %}
+{% block title %}SUH AI Server Admin{% endblock %}
+{% block page_title %}대시보드{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-screen-2xl mx-auto">
+
+  <div class="stats stats-vertical sm:stats-horizontal shadow w-full bg-base-100">
+    {# 관제소 요약: 정상·장애 수, 클릭 시 관제소 화면 #}
+    <a href="./control" class="stat hover:bg-base-200 transition-colors">
+      <div class="stat-figure text-primary"><i data-lucide="radar" class="size-6"></i></div>
+      <div class="stat-title">관제소</div>
+      <div id="stat-control" class="stat-value text-2xl">확인중</div>
+      <div id="stat-control-desc" class="stat-desc">-</div>
+    </a>
+    <div class="stat">
+      <div class="stat-figure text-primary"><i data-lucide="server" class="size-6"></i></div>
+      <div class="stat-title">Flask 서버</div>
+      <div id="stat-flask" class="stat-value text-2xl">확인중</div>
+      <div class="stat-desc">OCR · Vision · 관리 API</div>
+    </div>
+    <div class="stat">
+      <div class="stat-figure text-primary"><i data-lucide="gamepad-2" class="size-6"></i></div>
+      <div class="stat-title">팰월드 서버</div>
+      <div id="stat-palworld" class="stat-value text-2xl">확인중</div>
+      <div id="stat-palworld-desc" class="stat-desc">-</div>
+    </div>
+    <div class="stat">
+      <div class="stat-figure text-primary"><i data-lucide="users" class="size-6"></i></div>
+      <div class="stat-title">팰월드 접속자</div>
+      <div id="stat-players" class="stat-value text-2xl">-</div>
+      <div id="stat-players-desc" class="stat-desc">/ - 명</div>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-md">
+    <div class="card-body">
+      <h2 class="card-title text-base">
+        <i data-lucide="activity" class="size-5 text-primary"></i>시스템 리소스
+        <span id="sys-updated" class="text-xs font-normal opacity-50 ml-auto"></span>
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+        <div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-sm opacity-70 flex items-center gap-2">CPU
+              <span id="sys-cpu-temp" class="badge badge-ghost badge-sm hidden"></span>
+            </span>
+            <span><span id="sys-cpu" class="text-xl font-bold">-</span><span class="text-sm opacity-60"> %</span></span>
+          </div>
+          <div id="spark-sys-cpu" class="h-12"></div>
+          <div id="sys-cpu-desc" class="text-xs opacity-50">-</div>
+        </div>
+        <div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-sm opacity-70">메모리</span>
+            <span><span id="sys-mem" class="text-xl font-bold">-</span><span class="text-sm opacity-60"> %</span></span>
+          </div>
+          <div id="spark-sys-mem" class="h-12"></div>
+          <div id="sys-mem-desc" class="text-xs opacity-50">-</div>
+        </div>
+        <div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-sm opacity-70 flex items-center gap-2">GPU
+              <span id="sys-gpu-badges" class="flex gap-1"></span>
+            </span>
+            <span><span id="sys-gpu" class="text-xl font-bold">-</span><span class="text-sm opacity-60"> %</span></span>
+          </div>
+          <div id="spark-sys-gpu" class="h-12"></div>
+          <div id="sys-gpu-name" class="text-xs opacity-50">-</div>
+        </div>
+        <div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-sm opacity-70">VRAM</span>
+            <span id="sys-vram" class="text-sm font-medium">-</span>
+          </div>
+          <div id="spark-sys-vram" class="h-12"></div>
+          <div class="text-xs opacity-50">사용률 추이</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 pt-2">
+        <span class="text-sm opacity-70 w-16 shrink-0">디스크</span>
+        <progress id="sys-disk-bar" class="progress progress-primary flex-1" value="0" max="100"></progress>
+        <span id="sys-disk-label" class="text-xs opacity-60 whitespace-nowrap">-</span>
+      </div>
+
+      {# VRAM을 지금 무엇이 먹고 있는지 — 모델 점유와 그 외(고아 런너·데스크톱 앱) 분해 #}
+      <div id="vram-breakdown" class="pt-3 border-t border-base-200"></div>
+    </div>
+  </div>
+
+  {# 서비스 제어 — 상세 페이지로 넘어가지 않고 대시보드에서 바로 시작/중지 #}
+  <div class="card bg-base-100 shadow-md">
+    <div class="card-body">
+      <h2 class="card-title text-base">
+        <i data-lucide="sliders-horizontal" class="size-5 text-primary"></i>서비스 제어
+      </h2>
+      <div id="service-control" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2"></div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <a href="./control" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="radar" class="size-5 text-primary"></i>관제소
+          <span id="control-badge" class="badge badge-ghost badge-sm">확인중</span>
+        </h2>
+        <p class="text-sm opacity-70">서비스 상태 감시 · 장애 · 점검 창 · 디스코드 알림 동기화</p>
+      </div>
+    </a>
+    <!-- 앱 확인할 일: 주의 이상 배지 + 프로젝트 줄 최대 5개 (dashboard-app-attention.js) -->
+    <a href="./control" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="clipboard-list" class="size-5 text-primary"></i>앱 확인할 일
+          <span id="app-attention-badge" class="badge badge-ghost badge-sm">확인중</span>
+        </h2>
+        <ul id="app-attention-projects" class="space-y-1">
+          <li class="text-sm opacity-70">불러오는 중</li>
+        </ul>
+      </div>
+    </a>
+    <a href="./palworld" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="gamepad-2" class="size-5 text-primary"></i>팰월드 서버 관리
+          <span id="pal-badge" class="badge badge-ghost badge-sm">확인중</span>
+        </h2>
+        <p class="text-sm opacity-70">서버 제어 · 접속 가이드 · 설정 · 로그 · 백업</p>
+      </div>
+    </a>
+    <a href="./ollama-test" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="braces" class="size-5 text-primary"></i>Ollama 테스트
+        </h2>
+        <p class="text-sm opacity-70">Structured Output(JSON Schema) 모델별 테스트</p>
+      </div>
+    </a>
+    <a href="./ollama" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="cpu" class="size-5 text-primary"></i>Ollama 관리
+        </h2>
+        <p class="text-sm opacity-70">서비스 제어 · VRAM 모니터링 · 구동 로그</p>
+      </div>
+    </a>
+    <a href="./sunshine" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="monitor-play" class="size-5 text-primary"></i>Sunshine 관리
+        </h2>
+        <p class="text-sm opacity-70">스트리밍 제어 · PIN 페어링 · 기기 관리 · 로그</p>
+      </div>
+    </a>
+    <a href="./claude-login" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="key-round" class="size-5 text-primary"></i>Claude 로그인
+        </h2>
+        <p class="text-sm opacity-70">메일 속 6자리 인증 코드 자동 확인 · 복사 · 열람 기록</p>
+      </div>
+    </a>
+    <a href="./ai-db" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="database" class="size-5 text-primary"></i>AI 서버 DB
+        </h2>
+        <p class="text-sm opacity-70">프로젝트별 PG DB · 계정 · 접속 권한 · 연결 문자열</p>
+      </div>
+    </a>
+    <a href="./gbrain" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="brain" class="size-5 text-primary"></i>gbrain 서버
+        </h2>
+        <p class="text-sm opacity-70">공용 MCP 메모리 서버 상태 · 재시작 · 로그 · 관리자 화면</p>
+      </div>
+    </a>
+    <a href="./ai-credit" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="wallet" class="size-5 text-primary"></i>AI 크레딧
+        </h2>
+        <p class="text-sm opacity-70">Google AI Studio · OpenAI · Claude 남은 크레딧 기록 · 변경 이력</p>
+      </div>
+    </a>
+    <a href="./ssh-keys" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="key-square" class="size-5 text-primary"></i>SSH 키
+        </h2>
+        <p class="text-sm opacity-70">AI 서버 접속 키 목록 · 새 키 만들기 · 보관 키 받기 · 삭제</p>
+      </div>
+    </a>
+    <a href="./models" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="package" class="size-5 text-primary"></i>모델 관리
+        </h2>
+        <p class="text-sm opacity-70">HF GGUF 검색 · 다운로드 · 모델 벤치마크</p>
+      </div>
+    </a>
+    <a href="./tts" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="audio-lines" class="size-5 text-primary"></i>TTS 관리
+        </h2>
+        <p class="text-sm opacity-70">TTS 엔진 관리 · 보이스 등록 · 음성 합성</p>
+      </div>
+    </a>
+    <a href="./api-docs" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="file-code" class="size-5 text-primary"></i>API 문서
+        </h2>
+        <p class="text-sm opacity-70">OCR · Vision API Swagger 문서</p>
+      </div>
+    </a>
+    <a href="./audit" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="shield-check" class="size-5 text-primary"></i>감사로그
+        </h2>
+        <p class="text-sm opacity-70">관리 행위 기록 조회 (서비스 · 행위 · 성공 여부 필터)</p>
+      </div>
+    </a>
+    <a href="./logs" class="card bg-base-100 shadow-md hover:shadow-xl transition-shadow">
+      <div class="card-body">
+        <h2 class="card-title text-base">
+          <i data-lucide="scroll-text" class="size-5 text-primary"></i>Flask 로그
+        </h2>
+        <p class="text-sm opacity-70">Flask 서버 로그 조회 (레벨 필터 · 검색)</p>
+      </div>
+    </a>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="{{ root }}/static/js/dashboard.js?v={{ asset('js/dashboard.js') }}"></script>
+<script src="{{ root }}/static/js/dashboard-control.js?v={{ asset('js/dashboard-control.js') }}"></script>
+<script src="{{ root }}/static/js/control-app-attention-format.js?v={{ asset('js/control-app-attention-format.js') }}"></script>
+<script src="{{ root }}/static/js/dashboard-app-attention.js?v={{ asset('js/dashboard-app-attention.js') }}"></script>
+{% endblock %}

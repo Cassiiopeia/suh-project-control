@@ -1,0 +1,223 @@
+{% extends "admin/base.html" %}
+{% block title %}gbrain 서버 관리 | SUH AI Server{% endblock %}
+{% block page_title %}gbrain 서버 (공용 MCP 메모리){% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-6xl mx-auto">
+
+  <!-- 관리자 토큰 파일 없음: 상태·제어는 되지만 관리자 화면 로그인은 막힘 -->
+  <div id="admin-token-warning" class="alert alert-warning text-sm" hidden>
+    <i data-lucide="alert-triangle" class="size-5"></i>
+    <span>gbrain 관리자 토큰 파일이 없어서 관리자 화면에 로그인하지 못해요.
+      서버에서 <span class="font-mono">{{ naming_hints.setup_script_path }}</span> 을 관리자 권한으로 실행해 주세요.</span>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- 카드 1: 서비스 상태·제어·관리자 화면 -->
+    <div class="card bg-base-100 shadow border border-base-300">
+      <div class="card-body">
+        <h2 class="card-title text-base flex justify-between items-center">
+          <span class="flex items-center gap-2">
+            <i data-lucide="brain" class="size-5 text-primary"></i>gbrain 서버 상태
+          </span>
+          <span id="service-status-badge" class="badge badge-ghost gap-1 text-xs py-2 px-2.5">확인 중</span>
+        </h2>
+        <p class="text-xs opacity-60 mt-1">
+          Claude Code 기기들이 공개 주소(<span class="font-mono">{{ naming_hints.personal_mcp_path }}</span>)나 SSH 터널로 함께 쓰는 개인 MCP 메모리 서버예요.
+          멈추면 연결된 모든 세션의 gbrain 도구가 끊겨요. 여기서 바로 다시 띄울 수 있어요.
+        </p>
+
+        <div class="grid grid-cols-2 gap-x-4 gap-y-2 mt-4 text-sm">
+          <div class="opacity-60">헬스</div>
+          <div><span id="health-badge" class="badge badge-ghost badge-sm">-</span></div>
+          <div class="opacity-60">실행 버전</div>
+          <div id="running-version" class="font-mono text-xs">-</div>
+          <div class="opacity-60">설치 버전</div>
+          <div id="installed-version" class="font-mono text-xs">-</div>
+          <div class="opacity-60">서비스 이름</div>
+          <div id="service-name" class="font-mono text-xs">-</div>
+        </div>
+
+        <div class="flex flex-wrap gap-2.5 mt-4">
+          <button id="service-start" class="btn btn-primary btn-sm flex-1 min-w-24">
+            <i data-lucide="play" class="size-4"></i>서비스 시작
+          </button>
+          <button id="service-stop" class="btn btn-error btn-sm flex-1 min-w-24">
+            <i data-lucide="square" class="size-4"></i>서비스 중지
+          </button>
+          <button id="service-restart" class="btn btn-warning btn-sm flex-1 min-w-24">
+            <i data-lucide="rotate-ccw" class="size-4"></i>재시작
+          </button>
+        </div>
+        <!-- 1회용 로그인 링크 발급 > 같은 탭에서 gbrain 관리자 화면으로 이동 -->
+        <button id="admin-login" class="btn btn-outline btn-sm mt-2 w-full">
+          <i data-lucide="log-in" class="size-4"></i>gbrain 관리자 화면 열기
+        </button>
+      </div>
+    </div>
+
+    <!-- 카드 2: 구성 (DB·임베딩·주소) -->
+    <div class="card bg-base-100 shadow border border-base-300">
+      <div class="card-body">
+        <h2 class="card-title text-base flex items-center gap-2">
+          <i data-lucide="settings-2" class="size-5 text-primary"></i>구성
+        </h2>
+        <p class="text-xs opacity-60 mt-1">
+          서버의 gbrain 설정 파일에서 읽은 값이에요. DB 비밀번호는 화면에 싣지 않아요.
+        </p>
+        <div class="grid grid-cols-2 gap-x-4 gap-y-2 mt-4 text-sm">
+          <div class="opacity-60">엔진</div>
+          <div id="engine" class="font-mono text-xs">-</div>
+          <div class="opacity-60">브레인 DB</div>
+          <div id="database" class="font-mono text-xs break-all">-</div>
+          <div class="opacity-60">DB 계정</div>
+          <div id="database-user" class="font-mono text-xs">-</div>
+          <div class="opacity-60">임베딩 모델</div>
+          <div id="embedding-model" class="font-mono text-xs break-all">-</div>
+          <div class="opacity-60">내부 주소</div>
+          <div id="server-url" class="font-mono text-xs break-all">-</div>
+          <div class="opacity-60">관리자 토큰</div>
+          <div><span id="admin-token-badge" class="badge badge-ghost badge-sm">-</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카드 3: MCP 기기 토큰 (#207) - 목록·발급·폐기, 원문은 발급 직후 결과 창에서 1번만 -->
+  <div class="card bg-base-100 shadow border border-base-300">
+    <div class="card-body space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-2">
+        <h2 class="card-title text-base">
+          <i data-lucide="key-round" class="size-5 text-primary"></i>MCP 토큰 (기기 연결)
+        </h2>
+        <div class="flex items-center gap-2">
+          <!-- 브레인 선택 (#210): 개인 브레인 + 팀 브레인들, 목록·발급·폐기가 고른 브레인에 적용 -->
+          <select id="token-brain-select" class="select select-sm w-44" aria-label="토큰을 관리할 브레인">
+            <option value="{{ token_page_settings.personal_brain_id }}">개인 브레인 ({{ token_page_settings.personal_mcp_server_name }})</option>
+          </select>
+          <button id="token-refresh" class="btn btn-ghost btn-sm" title="토큰 목록 새로고침">
+            <i data-lucide="refresh-cw" class="size-4"></i>
+          </button>
+          <button id="token-create-open" class="btn btn-primary btn-sm">
+            <i data-lucide="plus" class="size-4"></i><span id="token-create-open-label">새 기기 연결</span>
+          </button>
+        </div>
+      </div>
+      <p class="text-xs opacity-60">
+        토큰을 넣은 Claude Code 가
+        <span id="token-mcp-url" class="font-mono break-all">{{ token_page_settings.personal_mcp_url }}</span> 로
+        <span id="token-mcp-server-name" class="font-mono">{{ token_page_settings.personal_mcp_server_name }}</span> 에 붙어요.
+        <span id="token-personal-hint">컴퓨터마다 토큰을 하나씩 만들고, 컴퓨터를 바꾸거나 잃어버리면 그 토큰만 폐기해 주세요.</span>
+        <span id="token-team-hint" hidden>팀원마다 토큰을 하나씩 만들어 결과 창의 안내를 그 팀원에게 1:1 로 보내요. 기본 권한은 읽기 전용이에요.
+          팀원이 나가면 그 토큰만 폐기해 주세요.</span>
+        폐기하면 그 토큰의 연결이 바로 끊겨요.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="table table-sm min-w-[640px]">
+          <thead>
+            <tr>
+              <th>기기 이름</th><th>권한</th><th>상태</th><th>만든 때</th><th>마지막 사용</th><th class="text-right">관리</th>
+            </tr>
+          </thead>
+          <tbody id="token-table-body">
+            <tr><td colspan="6" class="text-center opacity-50 py-6">토큰 목록을 불러오는 중이에요...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카드 3-1: 팀원별 API 키 (#221) - 팀원 기록·발급·다시 보기·종료 -->
+  {% include "admin/gbrain/member_card.html" %}
+
+  <!-- 카드 4: 팀 브레인 (#210) - 프로젝트마다 gbrain 서버 1개, 공개 주소 /team/<project>/mcp -->
+  <div class="card bg-base-100 shadow border border-base-300">
+    <div class="card-body space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-2">
+        <h2 class="card-title text-base">
+          <i data-lucide="users" class="size-5 text-primary"></i>팀 브레인 (프로젝트 공용 기억)
+        </h2>
+        <div class="flex items-center gap-2">
+          <button id="team-refresh" class="btn btn-ghost btn-sm" title="팀 브레인 목록 새로고침">
+            <i data-lucide="refresh-cw" class="size-4"></i>
+          </button>
+          <button id="team-create-open" class="btn btn-primary btn-sm">
+            <i data-lucide="plus" class="size-4"></i>팀 브레인 만들기
+          </button>
+        </div>
+      </div>
+      <p class="text-xs opacity-60">
+        프로젝트마다 DB·gbrain 서버·공개 주소·토큰을 따로 둬요. 팀 브레인에는 그 프로젝트 레포의
+        <span class="font-mono">knowledge/</span> 폴더만 동기화되고, 개인 브레인 내용은 들어가지 않아요.
+        팀원은 위 토큰 카드에서 브레인을 골라 읽기 전용 토큰을 받아요.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="table table-sm min-w-[720px]">
+          <thead>
+            <tr><th>프로젝트</th><th>서비스</th><th>헬스</th><th>MCP 주소 · 이름</th><th>내부 포트 · DB</th><th class="text-right">관리</th></tr>
+          </thead>
+          <tbody id="team-table-body">
+            <tr><td colspan="6" class="text-center opacity-50 py-6">팀 브레인 목록을 불러오는 중이에요...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카드 5: 서비스 로그 -->
+  <div class="card bg-base-100 shadow border border-base-300">
+    <div class="card-body space-y-3">
+      <div class="flex items-center justify-between border-b border-base-300 pb-2">
+        <h2 class="card-title text-base">
+          <i data-lucide="scroll-text" class="size-5 text-primary"></i>gbrain 서버 로그
+        </h2>
+        <div class="flex items-center gap-2.5">
+          <label class="label cursor-pointer gap-2 py-0">
+            <input type="checkbox" id="log-auto" class="checkbox checkbox-xs" checked>
+            <span class="text-xs opacity-70">자동 새로고침 (5초)</span>
+          </label>
+          <button id="log-refresh" class="btn btn-ghost btn-sm" title="로그 새로고침">
+            <i data-lucide="refresh-cw" class="size-4"></i>
+          </button>
+        </div>
+      </div>
+      <div class="relative bg-base-300 rounded-xl p-3 border border-base-200 font-mono">
+        <div id="log-container" class="overflow-y-auto text-xs space-y-1 h-[420px] scrollbar-thin text-base-content whitespace-pre-wrap select-text selection:bg-primary/20">
+          <div class="opacity-50 text-center py-10">gbrain 서버 로그를 불러오는 중...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include "admin/gbrain/token_dialogs.html" %}
+{% include "admin/gbrain/team_dialogs.html" %}
+{% include "admin/gbrain/member_dialogs.html" %}
+
+<!-- 되돌릴 수 없는 작업 확인 창 (gbrain-page-common.js confirmDanger): 취소가 기본 포커스 -->
+<dialog id="gbrain-confirm-modal" class="modal">
+  <div class="modal-box max-w-md">
+    <h3 class="font-bold text-lg flex items-center gap-2">
+      <i data-lucide="triangle-alert" class="size-5 text-error"></i><span id="gbrain-confirm-title">-</span>
+    </h3>
+    <p id="gbrain-confirm-message" class="text-sm mt-3"></p>
+    <ul id="gbrain-confirm-consequences" class="list-disc pl-5 mt-3 space-y-1 text-sm opacity-80"></ul>
+    <form method="dialog" class="modal-action">
+      <button id="gbrain-confirm-cancel" value="cancel" class="btn btn-ghost btn-sm">취소</button>
+      <button id="gbrain-confirm-accept" value="accept" class="btn btn-error btn-sm">확인</button>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button value="cancel">닫기</button></form>
+</dialog>
+{% endblock %}
+{% block extra_js %}
+<!-- 토큰 카드 기준 값 (서버 설정이 원본, gbrain_instance.describe_token_page_settings) -->
+<script id="gbrain-token-page-settings" type="application/json">{{ token_page_settings | tojson }}</script>
+<script src="{{ root }}/static/js/gbrain-page-common.js?v={{ asset('js/gbrain-page-common.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain.js?v={{ asset('js/gbrain.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain-token-result.js?v={{ asset('js/gbrain-token-result.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain-tokens.js?v={{ asset('js/gbrain-tokens.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain-member-key-reveal.js?v={{ asset('js/gbrain-member-key-reveal.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain-member-keys.js?v={{ asset('js/gbrain-member-keys.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain-members.js?v={{ asset('js/gbrain-members.js') }}"></script>
+<script src="{{ root }}/static/js/gbrain-teams.js?v={{ asset('js/gbrain-teams.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "admin/base.html" %}
+{% block title %}관제소 | SUH AI Server{% endblock %}
+{% block page_title %}관제소 서비스 감시{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-6xl mx-auto">
+
+  <!-- 탭 3개: 현황 / 서비스 관리 / 상태 페이지 (주소 #manage, #status-page 로 바로 열기) -->
+  <div role="tablist" class="tabs tabs-box w-fit" id="control-tabs">
+    <button role="tab" class="tab tab-active" data-tab="overview"><i data-lucide="radar" class="size-4 mr-1"></i>현황</button>
+    <button role="tab" class="tab" data-tab="manage"><i data-lucide="settings-2" class="size-4 mr-1"></i>서비스 관리</button>
+    <button role="tab" class="tab" data-tab="status-page"><i data-lucide="globe" class="size-4 mr-1"></i>상태 페이지</button>
+  </div>
+
+  <div class="space-y-6" data-tab-panel="overview">
+    {% include "admin/control/overview.html" %}
+  </div>
+  <div class="space-y-6" data-tab-panel="manage" hidden>
+    {% include "admin/control/manage.html" %}
+  </div>
+  <div class="space-y-6" data-tab-panel="status-page" hidden>
+    {% include "admin/control/status_page.html" %}
+  </div>
+</div>
+{% include "admin/control/service_modal.html" %}
+{% include "admin/control/app_attention_modals.html" %}
+{% include "admin/control/event_token_modal.html" %}
+{% endblock %}
+{% block extra_js %}
+<script src="{{ root }}/static/js/control-format.js?v={{ asset('js/control-format.js') }}"></script>
+<script src="{{ root }}/static/js/control.js?v={{ asset('js/control.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-actions.js?v={{ asset('js/control-manage-actions.js') }}"></script>
+<script src="{{ root }}/static/js/control-service-modal.js?v={{ asset('js/control-service-modal.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-invite.js?v={{ asset('js/control-manage-invite.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-icon.js?v={{ asset('js/control-manage-icon.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-event-kinds.js?v={{ asset('js/control-manage-event-kinds.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-event-token.js?v={{ asset('js/control-manage-event-token.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-destinations.js?v={{ asset('js/control-manage-destinations.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage.js?v={{ asset('js/control-manage.js') }}"></script>
+<script src="{{ root }}/static/js/control-status-page.js?v={{ asset('js/control-status-page.js') }}"></script>
+<!-- 앱 확인할 일: 표시 도우미 > 현황 > 관리(표·폼·항목) -->
+<script src="{{ root }}/static/js/control-app-attention-format.js?v={{ asset('js/control-app-attention-format.js') }}"></script>
+<script src="{{ root }}/static/js/control-app-attention.js?v={{ asset('js/control-app-attention.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-app-attention.js?v={{ asset('js/control-manage-app-attention.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-app-attention-form.js?v={{ asset('js/control-manage-app-attention-form.js') }}"></script>
+<script src="{{ root }}/static/js/control-manage-app-attention-items.js?v={{ asset('js/control-manage-app-attention-items.js') }}"></script>
+<!-- 탭은 마지막: 첫 탭 표시 이벤트를 다른 스크립트가 받도록 -->
+<script src="{{ root }}/static/js/control-tabs.js?v={{ asset('js/control-tabs.js') }}"></script>
+{% endblock %}

@@ -84,6 +84,18 @@ try {
         exit 1
     }
 
+    # Claude 로그인 코드 조회용 Chromium (경로는 config/claude_login_config.py PLAYWRIGHT_BROWSERS_DIRECTORY 와 동일)
+    # 실패해도 배포는 계속 (해당 화면만 browser_error)
+    Write-Host "[INFO] Installing Playwright Chromium..."
+    $env:PLAYWRIGHT_BROWSERS_PATH = "C:\AI\playwright-browsers"
+    & $pythonExe -m playwright install chromium
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "[SUCCESS] Playwright Chromium ready: $env:PLAYWRIGHT_BROWSERS_PATH"
+    }
+    else {
+        Write-Host "[WARN] Playwright Chromium install failed (exit $LASTEXITCODE) - Claude login code page will not work"
+    }
+
     # Check if NSSM is installed
     Write-Host "[INFO] Checking NSSM installation..."
     $nssmPath = (Get-Command nssm -ErrorAction SilentlyContinue).Source
@@ -100,6 +112,13 @@ try {
         Write-Host "[INFO] Creating logs directory..."
         New-Item -Path $logsPath -ItemType Directory -Force | Out-Null
         Write-Host "[SUCCESS] Logs directory created"
+    }
+
+    # NSSM 로그 로테이션: stdout/stderr 가 10MB 넘으면 회전 (기존·신규 서비스 공통, config/logging_config.py LOG_FILE_MAX_BYTES 와 같은 값)
+    function Set-FlaskLogRotation {
+        & nssm set $serviceName AppRotateFiles 1
+        & nssm set $serviceName AppRotateOnline 1
+        & nssm set $serviceName AppRotateBytes 10485760
     }
 
     # Check if service exists
@@ -121,6 +140,9 @@ try {
         }
 
         Write-Host "[SUCCESS] Flask service stopped"
+
+        # 기존 서비스에도 로그 로테이션 적용 (정지 상태에서 설정, 재시작 때 반영)
+        Set-FlaskLogRotation
 
         # Restart the service
         Write-Host "[INFO] Starting Flask service..."
@@ -149,6 +171,7 @@ try {
         & nssm set $serviceName Start SERVICE_AUTO_START
         & nssm set $serviceName AppStdout "$flaskPath\logs\nssm-stdout.log"
         & nssm set $serviceName AppStderr "$flaskPath\logs\nssm-stderr.log"
+        Set-FlaskLogRotation
 
         Write-Host "[SUCCESS] Service created"
 

@@ -1,0 +1,222 @@
+{% extends "admin/base.html" %}
+{% block title %}Ollama 테스트 | SUH AI Server{% endblock %}
+{% block page_title %}Ollama Structured Output 테스트{% endblock %}
+{% block content %}
+<div class="space-y-6 max-w-screen-2xl mx-auto">
+
+  <div class="card bg-base-100 shadow">
+    <div class="card-body">
+      <h2 class="card-title text-base flex justify-between items-center w-full">
+        <div class="flex items-center gap-2">
+          <i data-lucide="braces" class="size-5 text-primary"></i>요청 구성
+          <span id="active-scenario-badge" class="badge badge-success badge-sm hidden"></span>
+        </div>
+        <button onclick="el('scenario-modal').showModal()" class="btn btn-xs btn-outline btn-primary gap-1">
+          <i data-lucide="sparkles" class="size-3"></i>AI 시나리오 설계
+        </button>
+      </h2>
+
+      <div class="flex flex-wrap gap-4 items-end">
+        <fieldset class="fieldset w-full">
+          <legend class="fieldset-legend">모델 선택 (다중 선택 가능)</legend>
+          <div class="flex gap-2 mb-1">
+            <button id="model-select-all" class="btn btn-xs btn-outline">전체 선택</button>
+            <button id="model-select-none" class="btn btn-xs btn-outline">전체 해제</button>
+            <button id="model-refresh" class="btn btn-xs btn-outline" title="모델 목록 새로고침">
+              <i data-lucide="refresh-cw" class="size-3"></i>새로고침
+            </button>
+          </div>
+
+          <!-- 다차원 필터링 패널 (DaisyUI 완벽 지원) -->
+          <div class="flex flex-wrap items-center gap-3 bg-base-200/40 p-3.5 rounded-xl border border-base-200 w-full mb-2">
+            <div class="flex-1 min-w-[180px]">
+              <input id="filter-query" type="text" class="input input-xs input-bordered w-full h-8" placeholder="모델명 또는 패밀리 실시간 검색...">
+            </div>
+            <select id="filter-params" class="select select-xs select-bordered h-8 shrink-0">
+              <option value="all">파라미터: 전체</option>
+              <option value="under_1b">&lt; 1B</option>
+              <option value="1b_4b">1B - 4B</option>
+              <option value="4b_8b">4B - 8B</option>
+              <option value="over_8b">&gt; 8B</option>
+            </select>
+            
+            <div class="flex flex-col gap-0.5 w-full max-w-[200px] shrink-0">
+              <div class="flex justify-between items-center text-[10px] opacity-70">
+                <span class="font-semibold text-[10px]">파일 용량 상한:</span>
+                <span id="filter-size-badge" class="badge badge-primary badge-xs font-mono font-semibold">전체</span>
+              </div>
+              <input id="filter-size-slider" type="range" min="0" max="6" value="6" class="range range-xs range-primary">
+              <div class="flex justify-between text-[8px] opacity-50 px-0.5 font-mono">
+                <span>0.5G</span>
+                <span>1G</span>
+                <span>4G</span>
+                <span>8G</span>
+                <span>12G</span>
+                <span>16G</span>
+                <span>전체</span>
+              </div>
+            </div>
+
+            <select id="filter-capability" class="select select-xs select-bordered h-8 shrink-0">
+              <option value="all">유형: 전체</option>
+              <option value="vision">Vision/OCR</option>
+              <option value="embedding">Embedding</option>
+              <option value="text">일반 텍스트</option>
+            </select>
+            <select id="filter-source" class="select select-xs select-bordered h-8 shrink-0">
+              <option value="all">출처: 전체</option>
+              <option value="ollama">Ollama 공식</option>
+              <option value="hf">Hugging Face</option>
+            </select>
+          </div>
+
+          <div id="model-checkbox-list" class="flex flex-wrap gap-2 border border-base-300 rounded-lg p-3 bg-base-200/50 max-h-[600px] overflow-y-auto resize-y w-full">
+            <span class="text-sm opacity-60">설치된 모델을 불러오는 중...</span>
+          </div>
+        </fieldset>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">temperature</legend>
+          <input id="temperature" type="number" class="input input-sm w-24" value="0" min="0" max="2" step="0.1">
+        </fieldset>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">format</legend>
+          <div class="join" id="format-mode">
+            <button class="btn btn-sm join-item" data-mode="none">없음</button>
+            <button class="btn btn-sm join-item" data-mode="json">"json"</button>
+            <button class="btn btn-sm join-item btn-active" data-mode="schema">JSON Schema</button>
+          </div>
+        </fieldset>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">VRAM 청소 정책</legend>
+          <label class="label cursor-pointer gap-2 py-1.5 border border-base-300 rounded-lg px-3 bg-base-100/50">
+            <input type="checkbox" id="auto-unload-toggle" class="toggle toggle-primary toggle-sm" checked>
+            <span class="text-xs font-semibold opacity-70">실행 후 자동 Unload</span>
+          </label>
+        </fieldset>
+      </div>
+
+      <fieldset class="fieldset w-full">
+        <legend class="fieldset-legend">시스템 프롬프트 (선택)</legend>
+        <input id="system-prompt" class="input input-sm w-full"
+               placeholder="예: 제공된 JSON Schema에 맞는 값만 반환하세요.">
+      </fieldset>
+
+      <fieldset class="fieldset w-full">
+        <legend class="fieldset-legend">유저 프롬프트</legend>
+        <textarea id="user-prompt" class="textarea textarea-sm w-full font-mono" rows="3"
+                  placeholder="예: 내일 병원에 갈 준비 과정을 세 단계로 나눠줘"></textarea>
+      </fieldset>
+
+      <fieldset id="schema-section" class="fieldset w-full">
+        <legend class="fieldset-legend">JSON Schema</legend>
+        <select id="schema-preset" class="select select-sm w-44">
+          <option value="simple">단순 객체</option>
+          <option value="nested">중첩 객체</option>
+          <option value="array">배열 속 Object</option>
+          <option value="enum">enum 포함</option>
+        </select>
+        <textarea id="schema-input" class="textarea textarea-sm w-full font-mono" rows="12" spellcheck="false"></textarea>
+        <div id="schema-error" class="text-error text-xs mt-1 hidden"></div>
+      </fieldset>
+
+      <div class="card-actions items-center mt-2">
+        <button id="run-btn" class="btn btn-primary btn-sm">
+          <i data-lucide="play" class="size-4"></i>실행
+        </button>
+        <button id="stop-btn" class="btn btn-error btn-sm hidden">
+          <i data-lucide="square" class="size-4"></i>중지
+        </button>
+        <div id="run-progress-container" class="flex flex-wrap items-center gap-3 hidden w-full max-w-xl mt-2 md:mt-0">
+          <progress id="run-progress" class="progress progress-primary w-40" value="0" max="100"></progress>
+          <span id="run-status-text" class="text-sm font-semibold opacity-80">준비 중...</span>
+          <span class="text-xs opacity-60">(경과 시간: <span id="run-elapsed">0.0</span>s)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow">
+    <div class="card-body">
+      <div class="flex items-center justify-between">
+        <h2 class="card-title text-base">
+          <i data-lucide="list-checks" class="size-5 text-primary"></i>결과
+          <span id="result-count" class="badge badge-ghost badge-sm">0</span>
+        </h2>
+        <button id="clear-results" class="btn btn-ghost btn-sm">
+          <i data-lucide="trash-2" class="size-4"></i>전체 지우기
+        </button>
+      </div>
+      <div id="result-list" class="space-y-3">
+        <p id="result-empty" class="text-sm opacity-60">아직 실행한 요청이 없습니다. 모델을 바꿔가며 실행하면 결과가 여기 쌓여 비교할 수 있습니다.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 과거 벤치마크 테스트 이력 -->
+  <div class="card bg-base-100 shadow">
+    <div class="card-body">
+      <div class="flex items-center justify-between">
+        <h2 class="card-title text-base">
+          <i data-lucide="history" class="size-5 text-primary"></i>과거 벤치마크 테스트 이력 (최근 15개)
+        </h2>
+        <button id="history-refresh" class="btn btn-ghost btn-sm" title="이력 새로고침">
+          <i data-lucide="refresh-cw" class="size-4"></i>
+        </button>
+      </div>
+      <div id="history-list" class="space-y-3 mt-2">
+        <p id="history-empty" class="text-sm opacity-60">저장된 과거 이력을 불러오는 중...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 시나리오 설계 모달 -->
+  <dialog id="scenario-modal" class="modal">
+    <div class="modal-box max-w-2xl bg-base-100">
+      <h3 class="font-bold text-lg flex items-center gap-2">
+        <i data-lucide="sparkles" class="text-primary size-5"></i>AI 시나리오 설계소
+      </h3>
+      <p class="text-xs opacity-60 mt-1">외부 AI(Claude, ChatGPT 등)에 가이드라인을 주어 최적의 테스트 설정을 기획하고 즉시 불러옵니다.</p>
+
+      <!-- 모달 내부 탭 구성 -->
+      <div class="tabs tabs-lifted mt-4 w-full" id="scenario-tabs">
+        <input type="radio" name="scenario_modal_tabs" class="tab" aria-label="1. AI 프롬프트 가이드" checked="checked" />
+        <div class="tab-content bg-base-100 border-base-300 rounded-box p-4 space-y-3">
+          <div class="text-xs font-semibold opacity-80 flex items-center gap-1.5">
+            <i data-lucide="lightbulb" class="size-4 text-primary"></i>아래 프롬프트 가이드를 복사하여 외부 AI에게 질문하세요:
+          </div>
+          <textarea id="guideline-prompt-text" class="textarea textarea-bordered textarea-xs w-full font-mono bg-base-200" rows="12" readonly></textarea>
+          <button id="copy-guideline-btn" class="btn btn-sm btn-primary w-full gap-2">
+            <i data-lucide="copy" class="size-4"></i>프롬프트 가이드 복사하기
+          </button>
+        </div>
+
+        <input type="radio" name="scenario_modal_tabs" class="tab" aria-label="2. JSON 가져오기 / 내보내기" />
+        <div class="tab-content bg-base-100 border-base-300 rounded-box p-4 space-y-3">
+          <div class="text-xs font-semibold opacity-80 flex items-center gap-1.5">
+            <i data-lucide="clipboard-paste" class="size-4 text-primary"></i>AI가 생성해준 JSON 코드를 여기에 붙여넣으세요:
+          </div>
+          <textarea id="scenario-import-input" class="textarea textarea-bordered textarea-sm w-full font-mono" rows="10" placeholder="AI가 작성한 { ... } 시나리오 JSON 코드를 입력하세요."></textarea>
+          <div id="scenario-import-error" class="text-error text-xs hidden"></div>
+          <div class="flex gap-2">
+            <button id="apply-scenario-btn" class="btn btn-sm btn-success flex-1 gap-1">
+              <i data-lucide="check" class="size-4"></i>시나리오 적용하기
+            </button>
+            <button id="export-scenario-btn" class="btn btn-sm btn-outline flex-1 gap-1" title="현재 입력값을 JSON으로 내보내기">
+              <i data-lucide="download" class="size-4"></i>현재 설정 내보내기
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-action">
+        <form method="dialog">
+          <button class="btn btn-sm">닫기</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="{{ root }}/static/js/ollama-test.js?v={{ asset('js/ollama-test.js') }}"></script>
+{% endblock %}
