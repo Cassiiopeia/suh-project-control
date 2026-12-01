@@ -1,14 +1,33 @@
 {
   "metadata": {
-    "lastUpdated": "2026-12-01T11:29:05Z",
-    "currentVersion": "2.0.110",
+    "lastUpdated": "2026-12-01T11:53:00Z",
+    "currentVersion": "2.0.111",
     "projectType": "python",
-    "totalReleases": 106,
+    "totalReleases": 107,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.111",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-01",
+      "pr_number": 253,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **새 기능**\n  * AI 크레딧 낮은 잔액과 수집 문제를 디스코드로 알림",
+      "parsed_changes": {
+        "새_기능": {
+          "title": "새 기능",
+          "items": [
+            "AI 크레딧 낮은 잔액과 수집 문제를 디스코드로 알림"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.110",
       "project_type": "python",
