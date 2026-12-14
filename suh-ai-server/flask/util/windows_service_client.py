@@ -43,7 +43,7 @@ class WindowsServiceClient:
 
     def _run_powershell(self, command: str, timeout_seconds: int):
         return subprocess.run(['powershell', '-NoProfile', '-Command', command],
-                              capture_output=True, text=True, timeout=timeout_seconds)
+                              capture_output=True, text=True, errors='replace', timeout=timeout_seconds)
 
     def get_state(self) -> str:
         """서비스 상태 소문자 (running, stopped, start_pending 등) / not_installed / unknown"""

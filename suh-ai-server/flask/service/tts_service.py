@@ -35,7 +35,7 @@ class TtsService:
 
     def _run_docker(self, args, timeout=DOCKER_TIMEOUT, check=True):
         result = subprocess.run(['docker'] + args, capture_output=True,
-                                text=True, timeout=timeout)
+                                text=True, encoding='utf-8', errors='replace', timeout=timeout)
         if check and result.returncode != 0:
             raise RuntimeError(result.stderr.strip() or f"docker {' '.join(args)} failed")
         return result.stdout
@@ -144,7 +144,7 @@ class TtsService:
         try:
             proc = subprocess.Popen(['docker', 'pull', image],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    text=True)
+                                    text=True, encoding='utf-8', errors='replace')
             done_layers = 0
             for raw in proc.stdout:
                 line = raw.strip()
@@ -205,7 +205,7 @@ class TtsService:
         result = subprocess.run(
             ['docker', 'logs', '--tail', '80', TTS_ENGINES[engine_id]['container']],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, timeout=DOCKER_TIMEOUT)
+            text=True, encoding='utf-8', errors='replace', timeout=DOCKER_TIMEOUT)
         if result.returncode != 0:
             out = result.stdout.strip()
             if 'No such container' in out:
