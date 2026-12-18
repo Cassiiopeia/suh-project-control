@@ -90,7 +90,7 @@ def test_warmup_precedes_timed_stream_and_excludes_thinking(monkeypatch):
 
     session.post.side_effect = chat
     result = ko_probe.probe("http://localhost:11434/", "demo")
-    assert calls[1][1]["messages"] == []
+    assert calls[2][1]["messages"] == []
     assert result["status"] == "pass"
     assert result["load_ms"] == 10000
     assert result["gpu_percent"] == 100
@@ -105,8 +105,8 @@ def test_embed_does_not_request_chat(monkeypatch):
     result = ko_probe.probe("http://localhost:11434", "demo", 2)
     session.post.assert_not_called()
     assert result["status"] == "pass"
-    assert calls[1][1]["input"] == "준비"
-    assert calls[3][1]["input"] == ko_cases.SEARCH_INPUTS
+    assert calls[2][1]["input"] == "준비"
+    assert calls[4][1]["input"] == ko_cases.SEARCH_INPUTS
     assert len(result["cases"][0]["runs"]) == 2
 
 
@@ -144,3 +144,23 @@ def test_speed_uses_median_and_quality_requires_every_run(monkeypatch):
     assert case["median"]["tps"] == 30
     assert case["reason"] == "오답"
     assert not case["passed"]
+
+
+@pytest.mark.parametrize("already_loaded", [True, False])
+def test_release_only_newly_loaded(monkeypatch, already_loaded):
+    session, calls = mock_session(monkeypatch, ["embedding"])
+    resident = iter([already_loaded, False])
+    monkeypatch.setattr(ko_probe, "_resident", lambda *args: next(resident))
+    original = session.request.side_effect
+
+    def request(method, url, json, timeout):
+        if url.endswith("/generate"):
+            assert json == {"model": "demo", "keep_alive": 0, "stream": False}
+            calls.append((url, json))
+            return MagicMock()
+        return original(method, url, json, timeout)
+
+    session.request.side_effect = request
+    result = ko_probe.probe("http://localhost:11434", "demo", 1)
+    assert result["status"] == "pass"
+    assert calls[-1][0].endswith("/generate") is not already_loaded

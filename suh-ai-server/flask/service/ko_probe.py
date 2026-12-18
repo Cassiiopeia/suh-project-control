@@ -136,6 +136,15 @@ def _gpu(session, api, result):
         result["gpu_warning"] = "메모리 적재 비율을 확인하지 못했습니다."
 
 
+def _resident(session, api, model):
+    # 식별할 수 없을 때는 보수적으로 상주 모델로 간주한다.
+    try:
+        return any(model in (row.get("model"), row.get("name"))
+                   for row in _json(session, api + "/ps")["models"])
+    except (requests.RequestException, KeyError, ValueError, TypeError):
+        return True
+
+
 def probe(base_url, model, repeats=3):
     """설치된 모델 1개를 적재한 뒤 기능별로 순차 검사한다. 운영 모델을 강제 언로드하지 않는다."""
     if type(repeats) is not int or not 1 <= repeats <= 5:
@@ -165,13 +174,26 @@ def probe(base_url, model, repeats=3):
                 path = "/embed"
             else:
                 raise ValueError("생성 또는 임베딩 기능이 확인되지 않습니다.")
+            result["resident_before"] = _resident(session, api, model)
             start = perf_counter()
             data = _json(session, api + path, {**base, **warm})
             result["warmup_ms"] = _elapsed(start)
             result["load_ms"] = round(data["load_duration"] / 1e6, 2) if "load_duration" in data else result["warmup_ms"]
             _gpu(session, api, result)
-            for name in names:
-                result["cases"].append(_case(session, api, base, name, repeats))
+            try:
+                for name in names:
+                    result["cases"].append(_case(session, api, base, name, repeats))
+            finally:
+                # 직전 모델이 다음 모델을 CPU로 밀어내지 않도록 측정 종료 후 해제한다.
+                if not result["resident_before"] and result.get("digest"):
+                    try:
+                        _json(session, api + "/generate",
+                              {"model": model, "keep_alive": 0, "stream": False})
+                        result["released"] = not _resident(session, api, model)
+                    except (requests.RequestException, ValueError):
+                        result["released"] = False
+                    if not result["released"]:
+                        result["gpu_warning"] = "측정 후 메모리 해제를 확인하지 못했습니다."
             passed = all(case["passed"] for case in result["cases"])
             result["status"] = "pass" if passed and result["gpu_percent"] == 100 else "review"
             if not any(run["response"] for case in result["cases"] for run in case["runs"]):
