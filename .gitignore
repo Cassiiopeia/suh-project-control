@@ -107,3 +107,6 @@ suh-ai-server/flask/C:*
 control-tower-worker/.wrangler/
 control-tower-worker/.dev.vars
 control-tower-worker/node_modules/
+
+# 모델별 응답 원문과 장비 정보는 서버 내부에만 보관한다.
+suh-ai-server/data/ko-benchmark/

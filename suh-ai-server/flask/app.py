@@ -11,6 +11,7 @@ from router.log_router import log_bp
 from router.palworld_router import palworld_bp
 from router.admin_router import admin_bp
 from router.model_router import model_bp
+from router.ko_benchmark_router import ko_bp
 from router.ollama_router import ollama_bp
 from router.tts_router import tts_bp
 from router.system_router import system_bp
@@ -53,6 +54,7 @@ app.register_blueprint(log_bp)
 app.register_blueprint(palworld_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(model_bp)
+app.register_blueprint(ko_bp)
 app.register_blueprint(ollama_bp)
 app.register_blueprint(tts_bp)
 app.register_blueprint(system_bp)
