@@ -7,11 +7,12 @@
   <!-- 설치된 모델 -->
   <div class="card bg-base-100 shadow">
     <div class="card-body">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="card-title text-base">
           <i data-lucide="hard-drive" class="size-5 text-primary"></i>설치된 모델
           <span id="installed-count" class="badge badge-ghost badge-sm">0</span>
         </h2>
+        <a href="#service-benchmark" class="btn btn-outline btn-sm ml-auto">한국어 서비스 평가</a>
         <button id="installed-refresh" class="btn btn-ghost btn-sm" title="새로고침">
           <i data-lucide="refresh-cw" class="size-4"></i>
         </button>
@@ -155,6 +156,8 @@
     </div>
   </div>
 
+  {% include "admin/service-benchmark.html" %}
+
   <!-- 테스트·벤치마크 -->
   <div class="card bg-base-100 shadow">
     <div class="card-body">
@@ -231,5 +234,7 @@
 </dialog>
 {% endblock %}
 {% block extra_js %}
+<script src="{{ root }}/static/js/service-benchmark-view.js?v={{ asset('js/service-benchmark-view.js') }}"></script>
+<script src="{{ root }}/static/js/service-benchmark.js?v={{ asset('js/service-benchmark.js') }}"></script>
 <script src="{{ root }}/static/js/models.js?v={{ asset('js/models.js') }}"></script>
 {% endblock %}
