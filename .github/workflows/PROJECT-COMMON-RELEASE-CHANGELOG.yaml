@@ -37,8 +37,9 @@
 
 name: RELEASE CHANGELOG
 
+# public repo 는 pull_request_target 이 기본 차단되어 startup_failure (#265) > pull_request 사용
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
     branches: ["main"]
 
@@ -52,7 +53,8 @@ jobs:
     name: CodeRabbit Summary 감지 및 파싱
     # head 가드: main이 default라 feature PR의 base가 main으로 잘못 열릴 수 있다.
     # develop발 릴리스 PR만 automerge 파이프라인을 탄다. (후속 job은 needs 조건으로 연쇄 스킵)
-    if: github.event.pull_request.head.ref == 'develop'
+    # fork 의 develop 브랜치 제외 (fork PR 은 Secret·쓰기 권한 없음)
+    if: github.event.pull_request.head.ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
       summary_found: ${{ steps.detect_summary.outputs.summary_found }}

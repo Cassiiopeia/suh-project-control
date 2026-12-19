@@ -1,0 +1,62 @@
+<section id="service-benchmark" class="card bg-base-100 shadow scroll-mt-20" aria-labelledby="service-title">
+  <div class="card-body min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="service-title" class="card-title text-base">
+        <i data-lucide="list-checks" class="size-5 text-primary"></i>한국어 서비스 벤치마크
+      </h2>
+      <button type="button" id="service-refresh" class="btn btn-ghost btn-sm">
+        <i data-lucide="refresh-cw" class="size-4"></i>이력 새로고침
+      </button>
+    </div>
+    <p class="text-sm opacity-80">설치한 모델을 순서대로 평가합니다. 자동 검사를 통과해도 한국어 답변의 정확성과 자연스러움은 직접 확인하세요.</p>
+    <details class="text-xs">
+      <summary class="cursor-pointer text-primary">기본 속도 기준</summary>
+      <p class="mt-2">GPU에 모델이 전부 적재돼야 하며, 생성 속도 중앙값은 초당 20토큰 이상입니다. 첫 응답과 전체 응답은 각각 텍스트 2초·8초, 이미지 5초·15초 이내입니다. 임베딩은 2초 이내입니다.</p>
+    </details>
+
+    <fieldset id="service-config" class="space-y-3 rounded-xl bg-base-200/40 p-4 min-w-0">
+      <legend class="sr-only">평가 설정</legend>
+      <div class="flex flex-wrap items-center gap-4">
+        <label class="flex gap-2 items-center cursor-pointer">
+          <input type="radio" name="service-scope" class="radio radio-primary radio-sm" value="all" checked>설치 전체
+        </label>
+        <label class="flex gap-2 items-center cursor-pointer">
+          <input type="radio" name="service-scope" class="radio radio-primary radio-sm" value="selected">직접 선택
+        </label>
+        <label class="flex gap-2 items-center">문항당 반복
+          <select id="service-repeats" class="select select-sm w-20">
+            {% for count in range(1, 6) %}
+            <option value="{{ count }}" {{ 'selected' if count == 3 else '' }}>{{ count }}회</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div id="service-picker" hidden>
+        <div id="service-models" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 max-h-56 overflow-y-auto p-1"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" class="btn btn-primary btn-sm" id="service-start" disabled>
+          <i data-lucide="play" class="size-4"></i>평가 시작
+        </button>
+        <span id="service-count" class="text-sm" aria-live="polite">설치된 모델을 불러오는 중입니다.</span>
+      </div>
+    </fieldset>
+
+    <div role="status" class="space-y-2">
+      <p id="service-progress-text" class="text-sm font-semibold"></p>
+      <progress id="service-progress" class="progress progress-primary w-full" aria-label="모델 평가 진행률" hidden></progress>
+    </div>
+    <div id="service-error" role="alert" class="text-sm text-error break-all"></div>
+    <div class="flex flex-wrap items-center gap-2">
+      <label for="service-history" class="font-semibold">실행 이력</label>
+      <select id="service-history" class="select select-sm max-w-full flex-1 min-w-0" disabled>
+        <option>불러오는 중…</option>
+      </select>
+      <button type="button" class="btn btn-outline btn-sm" id="service-export" disabled>원본 JSON 저장</button>
+      <button type="button" class="btn btn-outline btn-sm" id="service-rerun" disabled>
+        <i data-lucide="rotate-ccw" class="size-4"></i>같은 조건으로 재실행
+      </button>
+    </div>
+    <div id="service-results" class="space-y-3 min-w-0"></div>
+  </div>
+</section>

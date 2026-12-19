@@ -35,7 +35,7 @@ class PalworldService:
     def get_service_state(self) -> str:
         result = subprocess.run(
             ['sc', 'query', SERVICE_NAME],
-            capture_output=True, text=True, timeout=10
+            capture_output=True, text=True, errors='replace', timeout=10
         )
         if result.returncode != 0:
             return 'not_installed'
@@ -46,7 +46,7 @@ class PalworldService:
     def _service_command(self, verb: str):
         result = subprocess.run(
             ['powershell', '-NoProfile', '-Command', f'{verb}-Service -Name {SERVICE_NAME} -ErrorAction Stop'],
-            capture_output=True, text=True, timeout=120
+            capture_output=True, text=True, errors='replace', timeout=120
         )
         if result.returncode != 0:
             raise RuntimeError(f'{verb}-Service failed: {result.stderr.strip()}')
@@ -62,7 +62,7 @@ class PalworldService:
     def _get_nssm_parameters(self) -> str:
         result = subprocess.run(
             [NSSM_PATH, 'get', SERVICE_NAME, 'AppParameters'],
-            capture_output=True, text=True, timeout=15
+            capture_output=True, text=True, errors='replace', timeout=15
         )
         if result.returncode != 0:
             raise RuntimeError(f'nssm get AppParameters failed: {result.stderr.strip()}')
@@ -82,7 +82,7 @@ class PalworldService:
                 return False
             result = subprocess.run(
                 [NSSM_PATH, 'set', SERVICE_NAME, 'AppParameters', PALSERVER_ARGS],
-                capture_output=True, text=True, timeout=15
+                capture_output=True, text=True, errors='replace', timeout=15
             )
             if result.returncode != 0:
                 logger.warning(f'nssm set AppParameters failed (권한 부족 가능): {result.stderr.strip()}')

@@ -74,9 +74,11 @@ async function loadInstalled() {
     if (!resp.ok) throw new Error(data.error || '조회 실패');
     installedModels = data.models;
     el('installed-error').classList.add('hidden');
+    document.dispatchEvent(new CustomEvent('models:installed', { detail: installedModels }));
     renderInstalled();
     renderBenchModels();
   } catch (e) {
+    document.dispatchEvent(new CustomEvent('models:installed', { detail: null }));
     el('installed-error').classList.remove('hidden');
     body.innerHTML = '<tr><td colspan="7" class="text-center opacity-60">조회 실패</td></tr>';
     if (e.message.indexOf('Unauthorized') === -1) {

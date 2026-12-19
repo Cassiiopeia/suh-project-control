@@ -302,7 +302,7 @@ class OllamaService:
             res = subprocess.run(
                 ["nvidia-smi", "--query-gpu=memory.used,memory.total",
                  "--format=csv,noheader,nounits"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, errors='replace', timeout=5,
             )
             if res.returncode != 0 or not res.stdout.strip():
                 return {'available': False}
@@ -330,7 +330,7 @@ class OllamaService:
         try:
             res = subprocess.run(
                 ["tasklist", "/FI", "IMAGENAME eq llama-server.exe", "/NH"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, errors='replace', timeout=5,
             )
             runners = sum(1 for line in res.stdout.splitlines() if 'llama-server.exe' in line)
             loaded = len(self.get_vram_loaded_models())
@@ -415,7 +415,7 @@ class OllamaService:
             return True
         try:
             # 윈도우즈 서비스 시작 시도
-            res = subprocess.run(["powershell", "-Command", f"Start-Service -Name {OLLAMA_SERVICE_NAME}"], capture_output=True, text=True, timeout=5)
+            res = subprocess.run(["powershell", "-Command", f"Start-Service -Name {OLLAMA_SERVICE_NAME}"], capture_output=True, text=True, errors='replace', timeout=5)
             if res.returncode == 0:
                 logger.info("Ollama service started via PowerShell.")
                 return True
@@ -436,7 +436,7 @@ class OllamaService:
         """Ollama 데몬 강제 종료 (Windows Taskkill 활용으로 좀비까지 완벽 제거)"""
         try:
             # 윈도우즈 서비스 정지 시도
-            res = subprocess.run(["powershell", "-Command", f"Stop-Service -Name {OLLAMA_SERVICE_NAME}"], capture_output=True, text=True, timeout=5)
+            res = subprocess.run(["powershell", "-Command", f"Stop-Service -Name {OLLAMA_SERVICE_NAME}"], capture_output=True, text=True, errors='replace', timeout=5)
             if res.returncode == 0:
                 logger.info("Ollama service stopped via PowerShell.")
                 return True

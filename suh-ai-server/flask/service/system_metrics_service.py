@@ -80,7 +80,7 @@ class SystemMetricsService:
         try:
             result = subprocess.run(
                 ['nvidia-smi', f'--query-gpu={_GPU_QUERY}', '--format=csv,noheader,nounits'],
-                capture_output=True, text=True, timeout=NVIDIA_SMI_TIMEOUT_SECONDS)
+                capture_output=True, text=True, errors='replace', timeout=NVIDIA_SMI_TIMEOUT_SECONDS)
         except FileNotFoundError:
             self._nvidia_missing = True
             logger.info('nvidia-smi 미발견 — GPU 수집 비활성화')
@@ -127,7 +127,7 @@ class SystemMetricsService:
                 ['powershell', '-NoProfile', '-Command',
                  '(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature '
                  '-ErrorAction Stop | Select-Object -First 1).CurrentTemperature'],
-                capture_output=True, text=True, timeout=10)
+                capture_output=True, text=True, errors='replace', timeout=10)
             raw = _to_float(result.stdout.strip())
             if result.returncode != 0 or raw is None:
                 return None

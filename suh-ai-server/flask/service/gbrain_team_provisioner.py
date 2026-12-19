@@ -216,7 +216,7 @@ class GbrainTeamProvisioner:
         if os.name != 'nt':
             return
         subprocess.run(['icacls', path, '/inheritance:r', '/grant:r', 'SYSTEM:F', 'Administrators:F'],
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, text=True, errors='replace', timeout=30)
 
 
 gbrain_team_provisioner = GbrainTeamProvisioner()

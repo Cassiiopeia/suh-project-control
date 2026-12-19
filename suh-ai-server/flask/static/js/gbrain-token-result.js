@@ -85,24 +85,49 @@
     SECRET_FIELD_IDS.forEach(function (id) { getElement(id).value = ''; });
   }
 
-  // 복사 (clipboard API 없으면 칸 선택 > execCommand), 결과 창·팀 브레인 결과 창 공용
-  async function copyFieldValue(fieldId) {
-    const field = getElement(fieldId);
+  // 칸 전체 선택 (읽기 전용 칸도 선택됨). 자동 복사가 막혀도 바로 Ctrl+C 로 복사할 수 있게 선택을 남겨 둠
+  function selectWholeField(field) {
+    field.focus();
+    field.select();
+    if (typeof field.setSelectionRange === 'function') field.setSelectionRange(0, field.value.length);
+  }
+
+  // 칸 선택 > execCommand('copy'): 복사됐으면 true (지원 안 함·거부·예외는 false)
+  function copyBySelection(field) {
+    selectWholeField(field);
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(field.value);
-      } else {
-        field.select();
-        document.execCommand('copy');
-      }
-      showToast('복사했어요', 'success');
+      return document.execCommand('copy') === true;
     } catch (error) {
-      console.warn('gbrain token copy failed');  // 값은 콘솔에 남기지 않음
-      showToast('복사하지 못했어요. 칸을 직접 선택해서 복사해 주세요 [copy_failed]', 'error');
+      return false;
     }
   }
 
-  window.gbrainTokenResult = { open: openTokenResult };
+  /* 복사 (#235), 결과 창·팀 브레인 결과 창·팀원 키 결과 창 공용
+     1) clipboard API (https) > 2) 거부되거나 없으면 칸 선택 + execCommand > 3) 그래도 안 되면 칸을 선택해 두고 Ctrl+C 안내
+     권한 창을 닫거나 거부, 창 포커스 없음(모달·DevTools·자동화 브라우저)이면 writeText 가 거부되므로 1) 에서 끝내지 않음
+     돌려주는 값: 'clipboard' | 'selection' | 'manual' (값 원문은 콘솔에 남기지 않음) */
+  async function copyFieldValue(fieldId) {
+    const field = getElement(fieldId);
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        showToast('복사했어요', 'success');
+        return 'clipboard';
+      } catch (error) {
+        console.warn('gbrain token clipboard write rejected, trying selection copy');
+      }
+    }
+    if (copyBySelection(field)) {
+      showToast('복사했어요', 'success');
+      return 'selection';
+    }
+    console.warn('gbrain token copy failed');
+    selectWholeField(field);
+    showToast('자동 복사가 막혔어요. 칸을 선택해 두었으니 Ctrl+C (맥은 ⌘+C) 로 복사해 주세요 [copy_failed]', 'warning');
+    return 'manual';
+  }
+
+  window.gbrainTokenResult = { open: openTokenResult, copyFieldValue: copyFieldValue };
 
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-copy-target]').forEach(function (button) {
