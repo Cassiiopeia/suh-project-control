@@ -103,7 +103,9 @@ class EventDispatcher:
             return HTTP_BAD_REQUEST, {"error": "invalid", "fields": invalid_fields}
 
         dedupe_key = payload.get("dedupe_key") or ""
-        if not self._store.record_event(project_id, payload["kind"], dedupe_key, now):
+        if not self._store.record_event(project_id, payload["kind"], dedupe_key, now, severity=payload["severity"],
+                                        title=payload["title"], body=payload.get("body") or "",
+                                        link_url=payload.get("url"), open_count=payload.get("open_count")):
             return HTTP_ACCEPTED, {"accepted": True, "deduplicated": True}
 
         notification = Notification(
@@ -131,7 +133,7 @@ class EventDispatcher:
 
 
 def validate_event_payload(payload: dict, allowed_kinds: frozenset[str]) -> list[str]:
-    """이벤트 필드 검증: 잘못된 필드 이름 목록 (kind, severity, title, body, fields, dedupe_key, url 순)"""
+    """이벤트 필드 검증: 잘못된 필드 이름 목록 (kind, severity, title, body, fields, dedupe_key, url, open_count 순)"""
     invalid_fields: list[str] = []
     if payload.get("kind") not in allowed_kinds:
         invalid_fields.append("kind")
@@ -153,6 +155,10 @@ def validate_event_payload(payload: dict, allowed_kinds: frozenset[str]) -> list
     if url is not None and (not isinstance(url, str) or not url.startswith(ALLOWED_URL_PREFIX)
                             or len(url) > URL_MAX_LENGTH):
         invalid_fields.append("url")
+    # 회복 알림의 남은 이상 건수 (0 이상 정수, 선택)
+    open_count = payload.get("open_count")
+    if open_count is not None and (type(open_count) is not int or open_count < 0):
+        invalid_fields.append("open_count")
     return invalid_fields
 
 

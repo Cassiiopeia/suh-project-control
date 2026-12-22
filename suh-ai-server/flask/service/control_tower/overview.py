@@ -119,8 +119,7 @@ def incident_entry(incident: dict) -> dict:
 
 
 def _event_entry(event: dict) -> dict:
-    return {"id": event["id"], "project_id": event["project_id"], "kind": event["kind"],
-            "created_at": iso_text(event["created_at"])}
+    return {**event, "created_at": iso_text(event["created_at"])}
 
 
 def _heartbeat_entry(store) -> dict:
