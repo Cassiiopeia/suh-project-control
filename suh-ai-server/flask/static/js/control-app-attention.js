@@ -36,6 +36,7 @@
   /* ---------- 2. 렌더 ---------- */
   function render(board) {
     renderSummary(board.summary);
+    if (window.ControlAiCost) window.ControlAiCost.render(board);
     const container = findElement('control-app-attention-projects');
     container.replaceChildren();
     if (!board.projects.length) { container.appendChild(createEmptyGuide()); return; }
