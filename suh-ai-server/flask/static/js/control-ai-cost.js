@@ -40,10 +40,13 @@
 
   function createTrend(days) {
     const peak = Math.max.apply(null, days.map(function (day) { return day.usd; }));
-    const chart = createElement('div', 'flex items-end gap-px h-10 mt-2');
+    // 높이·정렬은 인라인 (빌드된 CSS 에 없는 클래스는 적용되지 않음)
+    const chart = createElement('div', 'mt-2');
+    chart.style.cssText = 'display:flex;align-items:flex-end;gap:1px;height:40px';
     days.forEach(function (day) {
-      const bar = createElement('div', 'flex-1 rounded-sm ' + (day.usd > 0 ? 'bg-primary' : 'bg-base-300'));
-      bar.style.height = day.usd > 0 ? Math.max(8, day.usd / peak * 100) + '%' : '2px';
+      const bar = createElement('div', '');
+      bar.style.cssText = 'flex:1;border-radius:2px;background:' + (day.usd > 0 ? 'var(--color-primary, #6366f1)' : 'rgba(128,128,128,0.35)');
+      bar.style.height = day.usd > 0 ? Math.max(3, day.usd / peak * 40) + 'px' : '2px';
       bar.title = day.date + ' ' + formatKrw(day.usd) + ' ($' + day.usd.toFixed(2) + ')';
       chart.appendChild(bar);
     });

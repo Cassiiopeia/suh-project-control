@@ -21,7 +21,9 @@
     if (event.repeat_count > 1) badges.appendChild(createBadge('×' + event.repeat_count, 'badge-neutral'));
     badges.appendChild(createBadge(event.is_resolved ? '해결됨' : '미해결', event.is_resolved ? 'badge-success badge-outline' : 'badge-warning badge-outline'));
     summary.appendChild(badges);
-    const title = event.title === null ? '제목 저장 전에 받은 이벤트' : event.title.replace(TEST_PREFIX, '');
+    // 서비스 이름은 아랫줄에 있으므로 제목 앞 [프로젝트] 머리말은 뺌
+    const title = event.title === null ? '제목 저장 전에 받은 이벤트'
+      : event.title.replace(TEST_PREFIX, '').replace('[' + event.project_id + '] ', '');
     summary.appendChild(createElement('div', 'font-medium break-words' + (event.is_resolved ? ' opacity-60' : ''), title));
     summary.appendChild(createElement('div', 'text-xs opacity-60', projectName + ' · ' + window.ControlFormat.formatDateTime(event.created_at)));
     return summary;
