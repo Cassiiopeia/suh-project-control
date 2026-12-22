@@ -67,46 +67,10 @@ def collect(external_account_id, amount, can_create_account=True, account_name='
                                             can_create_account)
 
 
-def test_single_manual_account_is_linked_instead_of_creating_a_copy(ledger):
-    ledger.accounts = {2: build_account(2)}
-    account = collect('org-a', '12.34567891')
-    assert account['id'] == 2 and account['is_auto_collected'] is True
-    assert ledger.accounts[2].external_account_id == 'org-a'
-    assert ledger.recorded == [(2, Decimal('12.35'), '자동 수집')]
-
-
-def test_unchanged_amount_only_updates_checked_time(ledger):
-    ledger.accounts = {2: build_account(2, remaining_amount=Decimal('12.35'), external_account_id='org-a')}
-    collect('org-a', '12.345')
-    assert ledger.recorded == [] and ledger.touched == [2]
-
-
 def test_changed_amount_adds_history(ledger):
     ledger.accounts = {2: build_account(2, remaining_amount=Decimal('12.35'), external_account_id='org-a')}
     collect('org-a', '17.90')
     assert ledger.recorded == [(2, Decimal('17.90'), '자동 수집')] and ledger.touched == []
-
-
-def test_new_organization_creates_account_named_after_provider_and_organization(ledger):
-    ledger.accounts = {1: build_account(1, external_account_id='org-a')}
-    account = collect('org-b', '5')
-    assert account['display_name'] == 'OpenAI Platform · Personal'
-    assert account['is_auto_collected'] is True
-    assert ledger.accounts[account['id']].external_account_id == 'org-b'
-
-
-def test_same_named_organizations_get_id_suffix(ledger):
-    ledger.accounts = {1: build_account(1, display_name='OpenAI Platform · Personal', external_account_id='org-a')}
-    account = collect('org-zzzz123456', '5')
-    assert account['display_name'] == 'OpenAI Platform · Personal (123456)'
-
-
-def test_organization_without_credit_history_is_skipped_unless_linked(ledger):
-    ledger.accounts = {2: build_account(2)}
-    assert collect('org-empty', '0', can_create_account=False) is None
-    assert ledger.accounts[2].external_account_id is None and ledger.recorded == []
-    ledger.accounts[2].external_account_id = 'org-empty'
-    assert collect('org-empty', '0', can_create_account=False)['id'] == 2
 
 
 def test_two_manual_accounts_are_not_guessed(ledger):

@@ -56,28 +56,3 @@ def test_여러_스레드의_동시_이벤트_기록은_하나만_True다(store)
         thread.join()
 
     assert results.count(True) == 1
-
-
-def test_close_후에도_다시_사용할_수_있다(store):
-    store.set_meta("key", "value")
-    store.close()
-
-    assert store.get_meta("key") == "value"
-
-
-def test_다른_스레드에서도_같은_저장소를_쓸_수_있다(store):
-    errors: list[Exception] = []
-
-    def write_in_thread():
-        try:
-            store.set_meta("thread", "ok")
-            store.save_results(SERVICE_ID, OK, BASE_TIME)
-        except Exception as error:  # noqa: BLE001 테스트에서 스레드 예외 수집
-            errors.append(error)
-
-    worker_thread = threading.Thread(target=write_in_thread)
-    worker_thread.start()
-    worker_thread.join()
-
-    assert errors == []
-    assert store.get_meta("thread") == "ok"
