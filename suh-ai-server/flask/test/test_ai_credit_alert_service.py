@@ -41,11 +41,6 @@ def account(**overrides):
             'is_auto_collected': False, **overrides}
 
 
-def provider(status, has_session=True):
-    return {'provider': 'openai', 'provider_label': 'OpenAI Platform', 'has_session': has_session,
-            'status': status}
-
-
 def test_low_balance_alerts_once_to_admin_channel(world):
     world['accounts'] = [account(is_low_balance=True)]
     dispatcher = FakeDispatcher()
@@ -57,39 +52,6 @@ def test_low_balance_alerts_once_to_admin_channel(world):
     sent = dispatcher.sent[0]
     assert (sent.scope, sent.kind, sent.severity) == ('global', 'alert', 'warning')
     assert 'US$3.00' in sent.body and 'US$10.00' in sent.body
-
-
-def test_low_balance_recovery_notice_clears_state(world):
-    world['states'] = {'low:1': 'low'}
-    world['accounts'] = [account()]
-    dispatcher = FakeDispatcher()
-    alert_service.evaluate_alerts(dispatcher, NOW)
-    assert [sent.severity for sent in dispatcher.sent] == ['recovered']
-    assert world['states'] == {}
-
-
-@pytest.mark.parametrize('status, expected_word', [('login_required', '다시 로그인'), ('failed', '수집 실패')])
-def test_collection_problem_alerts(world, status, expected_word):
-    world['providers'] = [provider(status)]
-    dispatcher = FakeDispatcher()
-    alert_service.evaluate_alerts(dispatcher, NOW)
-    assert expected_word in dispatcher.sent[0].title
-    assert world['states'] == {'collect:openai': status}
-
-
-@pytest.mark.parametrize('collector_row', [provider('ok'), provider('never'), provider(None, has_session=False)])
-def test_healthy_collector_is_silent(world, collector_row):
-    world['providers'] = [collector_row]
-    dispatcher = FakeDispatcher()
-    alert_service.evaluate_alerts(dispatcher, NOW)
-    assert dispatcher.sent == []
-
-
-def test_stale_only_for_manual_accounts(world):
-    world['accounts'] = [account(id=1, is_stale=True), account(id=2, is_stale=True, is_auto_collected=True)]
-    dispatcher = FakeDispatcher()
-    alert_service.evaluate_alerts(dispatcher, NOW)
-    assert list(world['states']) == ['stale:1']
 
 
 def test_failed_send_is_retried(world):

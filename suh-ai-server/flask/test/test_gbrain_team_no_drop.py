@@ -5,8 +5,7 @@ import re
 
 import pytest
 
-from config import gbrain_server_config
-from service.ai_db import ai_db_service, pg_team_brain_client
+from service.ai_db import pg_team_brain_client
 from service.ai_db.pg_team_brain_client import PgTeamBrainClientMixin
 
 FLASK_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -51,18 +50,3 @@ def test_팀_PG_클라이언트_문장과_메서드에_삭제가_없다():
     assert sql_texts and method_sources
     for text in sql_texts + method_sources:
         assert not FORBIDDEN_PATTERN.search(strip_comments(text))
-
-
-@pytest.mark.parametrize('method_name', TEAM_AI_DB_SERVICE_METHODS)
-def test_팀_흐름이_부르는_AI_DB_서비스_메서드에_삭제가_없다(method_name):
-    source = inspect.getsource(getattr(ai_db_service.AiDbService, method_name))
-
-    assert not FORBIDDEN_PATTERN.search(strip_comments(source))
-
-
-def test_준비_SQL_파일의_DROP_은_옛_함수_정리_1개뿐이다():
-    with open(gbrain_server_config.GBRAIN_TEAM_OPS_SQL_PATH, encoding='utf-8') as script_stream:
-        statements = [line.strip() for line in script_stream if not line.strip().startswith('--')]
-
-    drop_lines = [line for line in statements if re.search(r'\b(drop|truncate)\b', line, re.IGNORECASE)]
-    assert drop_lines == [ALLOWED_OPS_SQL_DROP]

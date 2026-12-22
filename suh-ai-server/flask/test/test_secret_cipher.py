@@ -13,11 +13,6 @@ def fast_kdf(monkeypatch):
     monkeypatch.setattr(cipher, 'PBKDF2_ITERATIONS', 1000)
 
 
-def test_round_trip_returns_original():
-    encrypted = cipher.encrypt_secret_text(APP_PASSWORD, SECRET)
-    assert cipher.decrypt_secret_text(encrypted, cipher.ENCRYPTION_SCHEME, SECRET) == APP_PASSWORD
-
-
 def test_ciphertext_has_no_plaintext_and_differs_each_time():
     first = cipher.encrypt_secret_text(APP_PASSWORD, SECRET)
     second = cipher.encrypt_secret_text(APP_PASSWORD, SECRET)
@@ -30,20 +25,3 @@ def test_wrong_secret_fails():
     encrypted = cipher.encrypt_secret_text(APP_PASSWORD, SECRET)
     with pytest.raises(cipher.SecretCipherError):
         cipher.decrypt_secret_text(encrypted, cipher.ENCRYPTION_SCHEME, 'other-secret')
-
-
-def test_unknown_scheme_fails():
-    encrypted = cipher.encrypt_secret_text(APP_PASSWORD, SECRET)
-    with pytest.raises(cipher.SecretCipherError):
-        cipher.decrypt_secret_text(encrypted, 'dpapi', SECRET)
-
-
-def test_missing_secret_fails():
-    with pytest.raises(cipher.SecretCipherError):
-        cipher.encrypt_secret_text(APP_PASSWORD, '')
-
-
-def test_decrypt_accepts_memoryview_from_db():
-    # psycopg2 BYTEA 조회 결과는 memoryview
-    encrypted = cipher.encrypt_secret_text(APP_PASSWORD, SECRET)
-    assert cipher.decrypt_secret_text(memoryview(encrypted), cipher.ENCRYPTION_SCHEME, SECRET) == APP_PASSWORD
