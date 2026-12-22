@@ -1,14 +1,39 @@
 {
   "metadata": {
-    "lastUpdated": "2026-12-18T08:34:14Z",
-    "currentVersion": "2.0.115",
+    "lastUpdated": "2026-12-22T15:42:42Z",
+    "currentVersion": "2.0.122",
     "projectType": "python",
-    "totalReleases": 109,
+    "totalReleases": 110,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.122",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-22",
+      "pr_number": 289,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **새 기능**\n  * 관제소 최근 이벤트: elum·passQL·RomRom 의 발생형 알림은 90분 동안 다시 오지 않으면 \"자동 해결됨\"으로 표시\n\n* **개선**\n  * 테스트를 돈·데이터·토큰·장애 재발 방지만 남겨 50개 미만으로 정리",
+      "parsed_changes": {
+        "새_기능": {
+          "title": "새 기능",
+          "items": [
+            "관제소 최근 이벤트: elum·passQL·RomRom 의 발생형 알림은 90분 동안 다시 오지 않으면 \"자동 해결됨\"으로 표시"
+          ]
+        },
+        "개선": {
+          "title": "개선",
+          "items": [
+            "테스트를 돈·데이터·토큰·장애 재발 방지만 남겨 50개 미만으로 정리"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.115",
       "project_type": "python",
