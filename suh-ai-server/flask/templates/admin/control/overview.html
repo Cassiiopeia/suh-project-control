@@ -123,17 +123,12 @@
   </div>
 </div>
 
-<!-- 최근 이벤트: 앱이 보낸 신고·에러·배포 이벤트 -->
+<!-- 최근 이벤트: 같은 문제를 묶은 목록, 누르면 내용·원본 위치·해결 표시 (control-events.js) -->
 <div class="card bg-base-100 shadow border border-base-300">
-  <div class="card-body">
+  <div class="card-body p-4 sm:p-6">
     <h2 class="card-title text-base flex items-center gap-2">
       <i data-lucide="list" class="size-5 text-primary"></i>최근 이벤트
     </h2>
-    <div class="overflow-x-auto">
-      <table class="table table-sm">
-        <thead><tr><th>시각</th><th>프로젝트</th><th>종류</th></tr></thead>
-        <tbody id="control-event-body"><tr><td colspan="3" class="opacity-60">불러오는 중</td></tr></tbody>
-      </table>
-    </div>
+    <div id="control-event-list" class="divide-y divide-base-300"><p class="opacity-60 text-sm">불러오는 중</p></div>
   </div>
 </div>

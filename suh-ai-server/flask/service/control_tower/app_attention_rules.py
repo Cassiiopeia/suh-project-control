@@ -86,17 +86,22 @@ def evaluate_item_alerts(effective_items: list[EffectiveItem], previous_items: d
 
 def evaluate_source_health(source: AttentionSource, state: AttentionSourceState | None, is_project_down: bool,
                            now: datetime) -> Literal["disconnected", "recovered"] | None:
-    """소스 연동 판정: 방금 성공 + 끊김 알림 있음 > recovered, 마지막 성공(없으면 등록 시각)부터
+    """소스 연동 판정: 방금 성공 + 끊김 알림 있음 > recovered, 마지막 성공·설정 변경 중 늦은 시각부터
     stale_after_seconds 넘김 + 끊김 알림 없음 > disconnected (프로젝트 down·소스 꺼짐이면 None)
     failure_alerted_at 갱신은 호출부 (pull·push 공통 기준)"""
     failure_alerted_at = state.failure_alerted_at if state is not None else None
     is_just_succeeded = state is not None and state.last_result in SUCCESS_RESULTS
-    if is_just_succeeded and failure_alerted_at is not None:
+    # push 전용은 마지막 결과가 ok 로 남음: 끊김 알림보다 뒤의 성공만 복구
+    if is_just_succeeded and failure_alerted_at is not None and state.last_success_at is not None \
+            and state.last_success_at >= failure_alerted_at:
         return SOURCE_HEALTH_RECOVERED
     if failure_alerted_at is not None or not source.is_enabled or is_project_down:
         return None
     last_success_at = state.last_success_at if state is not None else None
-    since = last_success_at or source.created_at
+    # 첫 값이 오기 전에는 끊김이 아님 (소스를 켠 직후 거짓 알림 방지), 설정 변경 시각부터 다시 셈
+    if last_success_at is None:
+        return None
+    since = max(last_success_at, source.updated_at)
     if now - since > timedelta(seconds=source.stale_after_seconds):
         return SOURCE_HEALTH_DISCONNECTED
     return None

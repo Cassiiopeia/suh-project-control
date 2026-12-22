@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from datetime import datetime, timezone
+from service.control_tower.app_attention_cost_history import build_daily_cost_history
 from service.control_tower.app_attention_effective import (
     LEVEL_CRITICAL, LEVEL_OK, EffectiveItem, level_rank, resolve_effective_item,
 )
@@ -141,7 +143,8 @@ def build_app_attention_board(store, registry) -> dict:
             "sources": [_board_source_entry(source, state) for source, state in project.sources],
             "items": [_board_item_entry(item) for item in visible_items],
         })
-    return {"projects": projects, "summary": build_app_attention_summary(store)}
+    return {"projects": projects, "summary": build_app_attention_summary(store),
+            "ai_cost_daily": build_daily_cost_history(store, datetime.now(timezone.utc))}
 
 
 def build_source_list(store, registry) -> dict:

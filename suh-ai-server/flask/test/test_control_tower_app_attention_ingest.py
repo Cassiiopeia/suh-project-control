@@ -201,8 +201,10 @@ def test_프로젝트_서비스가_down이면_연동_끊김_알림을_생략한�
 
 
 def test_push_전용_소스는_check_source_health로_끊김을_한_번만_알린다(store, dispatcher, ingest, source):
+    ingest.check_source_health(source, _at(60))
+    assert dispatcher.titles() == []  # 첫 값 전에는 끊김 알림 없음
+    ingest.ingest(source, _ok(0, items=[]), _at(0))
     ingest.check_source_health(source, _at(4))
-    assert store.get_attention_source_state("elum", "api") is None
     ingest.check_source_health(source, _at(6))
     ingest.check_source_health(source, _at(9))
     assert dispatcher.titles() == ["이룸 확인할 일 연동 끊김"]

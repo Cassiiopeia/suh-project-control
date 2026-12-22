@@ -152,6 +152,7 @@ def test_연동_끊김_복구를_못_보내면_끊김_알림_시각을_되돌려
 def test_push_전용_연동_끊김도_못_보내면_다음_틱에_다시_보낸다(store, source):
     dispatcher = FakeDispatcher(undelivered_counts={DISCONNECTED_TITLE: 1})
     ingest = _ingest_service(store, dispatcher)
+    ingest.ingest(source, _ok(0, []), _at(0))
     ingest.check_source_health(source, _at(6))
     assert store.get_attention_source_state("elum", "api").failure_alerted_at is None
     ingest.check_source_health(source, _at(7))

@@ -183,16 +183,20 @@
   }
 
   function renderEvents(overview) {
-    const body = findElement('control-event-body');
-    body.replaceChildren();
-    if (!overview.events.length) { body.appendChild(controlFormat.createEmptyRow(3, '접수된 이벤트가 없습니다')); return; }
-    overview.events.forEach(function (event) {
-      const row = document.createElement('tr');
-      row.appendChild(controlFormat.createCell(controlFormat.formatDateTime(event.created_at)));
-      row.appendChild(controlFormat.createCell(event.project_id));
-      row.appendChild(controlFormat.createCell(controlFormat.createElement('span', 'badge badge-ghost badge-sm', event.kind)));
-      body.appendChild(row);
-    });
+    window.ControlEvents.render(overview, resolveEvent);
+  }
+
+  async function resolveEvent(eventId, isResolved) {
+    try {
+      const response = await apiFetch(API + '/events/resolve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: eventId, is_resolved: isResolved }),
+      });
+      if (!response.ok) throw new Error('resolve status ' + response.status);
+    } catch (error) {
+      console.warn('control event resolve failed:', error);
+    }
+    loadOverview(true);
   }
 
   // 폴링마다 선택값 유지하며 옵션 갱신

@@ -7,14 +7,11 @@
       <span id="control-app-attention-failing" class="badge badge-ghost badge-sm" hidden></span>
     </h2>
     <p class="text-xs opacity-60">각 앱이 알려 준 처리할 일입니다. 항목을 누르면 앱 관리자 화면이 새 탭으로 열립니다.</p>
-    <!-- 서비스별 AI 비용 합계 (control-ai-cost.js, 값이 없으면 숨김) -->
-    <div id="control-ai-cost" class="overflow-x-auto mt-2" hidden>
-      <table class="table table-sm">
-        <thead><tr><th>서비스</th><th class="text-right">오늘</th><th class="text-right">이번 달</th>
-          <th class="text-right">오늘 호출</th><th class="text-right">실패율</th></tr></thead>
-        <tbody></tbody>
-      </table>
-      <p class="text-xs opacity-60 mt-1">각 서비스가 계산한 추정 비용(USD)입니다.</p>
+    <!-- 서비스별 AI 비용 카드·합계 (control-ai-cost.js, 값이 없으면 숨김) -->
+    <div id="control-ai-cost" class="mt-2" hidden>
+      <div id="control-ai-cost-total" class="text-sm font-semibold"></div>
+      <div id="control-ai-cost-cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2 mt-1"></div>
+      <p class="text-xs opacity-60 mt-1">각 서비스가 계산한 추정 비용입니다. 원화는 1달러 = 1,450원 가정, 막대는 최근 30일 하루 비용입니다.</p>
     </div>
     <div id="control-app-attention-projects" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-2">
       <div class="opacity-60 text-sm">불러오는 중</div>

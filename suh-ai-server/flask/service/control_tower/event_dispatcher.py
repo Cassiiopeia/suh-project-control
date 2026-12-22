@@ -103,7 +103,9 @@ class EventDispatcher:
             return HTTP_BAD_REQUEST, {"error": "invalid", "fields": invalid_fields}
 
         dedupe_key = payload.get("dedupe_key") or ""
-        if not self._store.record_event(project_id, payload["kind"], dedupe_key, now):
+        if not self._store.record_event(project_id, payload["kind"], dedupe_key, now, severity=payload["severity"],
+                                        title=payload["title"], body=payload.get("body") or "",
+                                        link_url=payload.get("url")):
             return HTTP_ACCEPTED, {"accepted": True, "deduplicated": True}
 
         notification = Notification(
