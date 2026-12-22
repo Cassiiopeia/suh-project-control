@@ -16,8 +16,9 @@ RECOVERED_COUNT_PATTERN = re.compile(r"회복 (\d+)건")
 
 # 자동 해결: 회복을 보내지 않는 서비스의 발생형 알림 (문제가 이어지면 보내는 쪽이 30~60분마다 다시 보냄)
 # 상태형(비용 상한·예산)과 사람이 처리할 일(해지 실패·배포 실패)은 넣지 않음, secbrief 는 직접 회복을 보냄
+# 조용함이 회복을 뜻하지 않는 것도 제외: elum 상태 점검, passQL AI 실패율 (호출이 뜸하면 다시 보내지 않음)
 AUTO_RESOLVE_PROJECT_IDS = ("elum", "passql", "romrom")
-AUTO_RESOLVE_TITLE_PHRASES = ("5xx 급증", "로그인 실패 급증", "서버 오류", "AI 호출 실패율", "AI 제공자 연속 실패")
+AUTO_RESOLVE_TITLE_PHRASES = ("5xx 급증", "로그인 실패 급증", "서버 오류", "AI 제공자 연속 실패")
 # 마지막 발생 뒤 조용한 시간 (보내는 쪽 재알림 간격 최대 60분보다 길게)
 AUTO_RESOLVE_QUIET_PERIOD = timedelta(minutes=90)
 
