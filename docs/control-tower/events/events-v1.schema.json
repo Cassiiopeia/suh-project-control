@@ -43,6 +43,11 @@
       "type": "string",
       "description": "같은 (프로젝트, dedupe_key)가 10분 안에 다시 오면 종류가 달라도 알림 없이 접수만 함. 사건마다 고유하게(종류 포함 권장), 재시도에는 같은 키"
     },
+    "open_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "회복 알림에만: 아직 남은 이상 건수. 0일 때만 앞선 이상을 해결로 바꿈"
+    },
     "fields": {
       "type": "array",
       "maxItems": 10,
