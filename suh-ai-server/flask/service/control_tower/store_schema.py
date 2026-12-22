@@ -234,6 +234,14 @@ SCHEMA_STATEMENTS = (
 COLUMN_MIGRATIONS = (
     ("incident", "is_within_maintenance", "INTEGER NOT NULL DEFAULT 0"),
     ("app_attention_item_alert", "last_alerted_state", "TEXT"),
+    # 최근 이벤트 화면: 내용·원본 위치·반복 횟수·해결 시각
+    ("event_log", "severity", "TEXT"),
+    ("event_log", "title", "TEXT"),
+    ("event_log", "body", "TEXT"),
+    ("event_log", "link_url", "TEXT"),
+    ("event_log", "repeat_count", "INTEGER NOT NULL DEFAULT 1"),
+    ("event_log", "last_seen_at", "TEXT"),
+    ("event_log", "resolved_at", "TEXT"),
 )
 
 

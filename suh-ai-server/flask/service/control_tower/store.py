@@ -18,9 +18,9 @@ from service.control_tower.state_machine import Observation, ServiceState
 from service.control_tower.store_connection import ThreadLocalConnectionStore
 from service.control_tower.store_schema import SCHEMA_STATEMENTS, apply_column_migrations
 from service.control_tower.time_zones import KST
+from service.control_tower.event_log_store import EVENT_DEDUPE_WINDOW, EventLogStoreMixin  # noqa: F401
 from service.control_tower.utc_text import from_utc_text as _from_text, to_utc_text as _to_text
 
-EVENT_DEDUPE_WINDOW = timedelta(minutes=10)
 CHECK_RESULT_RETENTION = timedelta(days=7)
 EVENT_LOG_RETENTION = timedelta(days=30)
 LONG_TERM_RETENTION = timedelta(days=400)  # 일별 집계, 종료된 장애
@@ -46,7 +46,7 @@ def _check_columns(check: CheckResult | None) -> tuple:
     return (int(check.is_ok), int(check.is_slow), check.status_code, check.latency_milliseconds, check.error)
 
 
-class ControlTowerStore(ThreadLocalConnectionStore, OverrideStoreMixin, EventKindStoreMixin, InviteStoreMixin,
+class ControlTowerStore(ThreadLocalConnectionStore, EventLogStoreMixin, OverrideStoreMixin, EventKindStoreMixin, InviteStoreMixin,
                         ProjectIconStoreMixin, AppAttentionStoreMixin, ProjectTokenStoreMixin, DestinationStoreMixin):
     def initialize(self) -> None:
         """상위 폴더 생성 > 테이블·인덱스 생성 > 기존 DB 열 추가"""
@@ -171,31 +171,6 @@ class ControlTowerStore(ThreadLocalConnectionStore, OverrideStoreMixin, EventKin
         return [{"id": row["id"], "service_id": row["service_id"], "cause": row["cause"],
                  "started_at": _from_text(row["started_at"]), "ended_at": _from_text(row["ended_at"])}
                 for row in rows]
-
-    # ---- 이벤트 중복 억제·조회 ----
-
-    def recent_events(self, limit: int) -> list[dict]:
-        """최근 접수 이벤트 (dedupe_key 제외), 최신순"""
-        rows = self._connection().execute(
-            "SELECT id, project_id, kind, created_at FROM event_log ORDER BY created_at DESC, id DESC LIMIT ?",
-            (limit,)).fetchall()
-        return [{"id": row["id"], "project_id": row["project_id"], "kind": row["kind"],
-                 "created_at": _from_text(row["created_at"])} for row in rows]
-
-    def record_event(self, project_id: str, kind: str, dedupe_key: str | None, created_at: datetime) -> bool:
-        """이벤트 기록: 같은 (프로젝트, 키)가 10분 내 있으면 False(기록 안 함), 키 없으면 항상 True"""
-        with self._write_transaction() as connection:
-            if dedupe_key:
-                window_start = _to_text(created_at - EVENT_DEDUPE_WINDOW)
-                duplicate = connection.execute(
-                    "SELECT 1 FROM event_log WHERE project_id = ? AND dedupe_key = ? AND created_at > ? LIMIT 1",
-                    (project_id, dedupe_key, window_start)).fetchone()
-                if duplicate is not None:
-                    return False
-            connection.execute(
-                "INSERT INTO event_log (project_id, kind, dedupe_key, created_at) VALUES (?,?,?,?)",
-                (project_id, kind, dedupe_key or None, _to_text(created_at)))
-            return True
 
     # ---- 디스코드 바인딩·메타 ----
 

@@ -115,8 +115,10 @@ def test_push_전용과_꺼진_소스는_수집하지_않는다(store, dispatche
 
 
 def test_push_전용_소스도_마지막_성공이_오래되면_끊김을_매_틱_판정해_한_번만_알린다(store, dispatcher):
-    _save_source(store, "pushed", mode="push", interval=300, stale_after=1500)
+    source = _save_source(store, "pushed", mode="push", interval=300, stale_after=1500)
     step = _step(store, dispatcher, RecordingFetch())
+    AppAttentionIngest(store, dispatcher, lambda: make_registry(ELUM), lambda project_id: False).ingest(
+        source, _ok_outcome(0), _at(0))
     step.run(_at(600))
     assert dispatcher.notifications == []
     step.run(_at(1501))

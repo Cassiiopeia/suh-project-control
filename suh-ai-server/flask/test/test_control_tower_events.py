@@ -43,7 +43,8 @@ class FakeStore:
         # DB 발급 토큰 없음 = 환경변수 토큰 경로
         return ProjectTokenState.not_managed()
 
-    def record_event(self, project_id: str, kind: str, dedupe_key: str | None, created_at: datetime) -> bool:
+    def record_event(self, project_id: str, kind: str, dedupe_key: str | None, created_at: datetime,
+                     **content) -> bool:
         if dedupe_key and any(entry[0] == project_id and entry[2] == dedupe_key for entry in self.recorded):
             return False
         self.recorded.append((project_id, kind, dedupe_key, created_at))

@@ -236,9 +236,8 @@ def test_링크_이름의_대괄호와_주소의_괄호는_마크다운이_깨�
 def test_연동_끊김은_한_번만_판정하고_복구도_한_번만_판정한다():
     source = _source(stale_after_seconds=300)
     state = new_attention_source_state(PROJECT_ID, SOURCE_ID)
-    # 성공 이력 없음: 등록 시각 기준
-    assert evaluate_source_health(source, state, False, BASE_TIME + timedelta(seconds=300)) is None
-    assert evaluate_source_health(source, state, False, BASE_TIME + timedelta(seconds=301)) == "disconnected"
+    # 성공 이력 없음: 첫 값 전에는 끊김 아님
+    assert evaluate_source_health(source, state, False, BASE_TIME + timedelta(days=1)) is None
     # 마지막 성공 기준
     succeeded = replace(state, last_success_at=BASE_TIME + timedelta(minutes=10), last_result="timeout")
     assert evaluate_source_health(source, succeeded, False, BASE_TIME + timedelta(minutes=14)) is None
@@ -261,7 +260,7 @@ def test_프로젝트가_down이거나_소스가_꺼져_있으면_연동_끊김�
     disabled = AttentionSource(PROJECT_ID, SOURCE_ID, "https://elum.example/attention", False, "pull", 60, 5, 300,
                                BASE_TIME, BASE_TIME)
     assert evaluate_source_health(disabled, state, False, later) is None
-    assert evaluate_source_health(_source(), None, False, later) == "disconnected"
+    assert evaluate_source_health(_source(), None, False, later) is None
 
 
 def test_연동_알림은_프로젝트_error_채널로_끊김은_사유를_복구는_recovered로_보낸다():
