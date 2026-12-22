@@ -9,6 +9,17 @@ EVENT_DEDUPE_WINDOW = timedelta(minutes=10)
 # 묶음을 만들 때 읽는 최근 행 수
 EVENT_GROUP_SCAN_LIMIT = 500
 
+# (회복 제목 문구, 그 회복이 해결하는 문제 제목 문구), 모든 서비스 공통
+RECOVERY_TITLE_PAIRS = (("운영 회복", "운영 이상"), ("연동 복구", "연동 끊김"))
+
+
+def recovered_problem_phrase(title: str | None) -> str | None:
+    """회복 이벤트면 해결 대상 문구, 아니면 None ("운영 이상 N건 · 회복 M건" 은 문제 이벤트)"""
+    for recovery_phrase, problem_phrase in RECOVERY_TITLE_PAIRS:
+        if title and recovery_phrase in title and problem_phrase not in title:
+            return problem_phrase
+    return None
+
 
 class EventLogStoreMixin:
     def record_event(self, project_id: str, kind: str, dedupe_key: str | None, created_at: datetime,
@@ -16,6 +27,13 @@ class EventLogStoreMixin:
                      link_url: str | None = None) -> bool:
         """같은 (프로젝트, 키)가 억제 시간 내 있으면 횟수만 늘리고 False, 키 없으면 항상 True"""
         with self._write_transaction() as connection:
+            # 회복 접수: 같은 서비스·종류의 앞선 문제를 해결 처리
+            problem_phrase = recovered_problem_phrase(title)
+            if problem_phrase is not None:
+                connection.execute(
+                    "UPDATE event_log SET resolved_at = ? WHERE project_id = ? AND kind = ? "
+                    "AND resolved_at IS NULL AND instr(title, ?) > 0 AND created_at <= ?",
+                    (_to_text(created_at), project_id, kind, problem_phrase, _to_text(created_at)))
             if dedupe_key:
                 duplicate = connection.execute(
                     "SELECT id FROM event_log WHERE project_id = ? AND dedupe_key = ? AND created_at > ? LIMIT 1",
@@ -40,6 +58,7 @@ class EventLogStoreMixin:
         groups: dict[tuple, dict] = {}
         for row in rows:
             key = (row["project_id"], row["kind"], row["title"] if row["title"] is not None else row["id"])
+            is_recovery = recovered_problem_phrase(row["title"]) is not None
             group = groups.get(key)
             if group is None:
                 # 가장 최근 행이 대표 (내용·원본 위치·심각도)
@@ -48,10 +67,12 @@ class EventLogStoreMixin:
                     "created_at": _from_text(row["last_seen_at"] or row["created_at"]),
                     "severity": row["severity"], "title": row["title"], "body": row["body"],
                     "link_url": row["link_url"], "repeat_count": row["repeat_count"],
-                    "is_resolved": row["resolved_at"] is not None}
+                    "is_recovery": is_recovery,
+                    # 회복 이벤트는 미해결로 세지 않음
+                    "is_resolved": is_recovery or row["resolved_at"] is not None}
             else:
                 group["repeat_count"] += row["repeat_count"]
-                group["is_resolved"] = group["is_resolved"] and row["resolved_at"] is not None
+                group["is_resolved"] = group["is_resolved"] and (is_recovery or row["resolved_at"] is not None)
         return sorted(groups.values(), key=lambda group: group["created_at"], reverse=True)[:limit]
 
     def set_event_group_resolved(self, event_id: int, resolved_at: datetime | None) -> int:
