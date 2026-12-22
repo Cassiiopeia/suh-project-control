@@ -397,8 +397,8 @@ projects:
         public: false
         depends_on: nas
         checks:
-          external: {url: "https://traefik.suhsaechan.kr/"}
-          internal: {url: "http://${NAS_LAN_HOST}:8078/"}
+          external: {url: "https://traefik.suhsaechan.kr/ping", expect: [200]}
+          internal: {url: "http://${NAS_LAN_HOST}:8078/ping", expect: [200]}
       - id: infra-s3
         name: S3 API
         public: false

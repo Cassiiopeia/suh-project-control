@@ -228,3 +228,11 @@ class AppAttentionStoreMixin:
                 '(SELECT project_id, source_id, "key" FROM app_attention_item WHERE missing_since < ?)',
                 (missing_limit,))
             connection.execute("DELETE FROM app_attention_item WHERE missing_since < ?", (missing_limit,))
+
+    def list_attention_history_values(self, key: str, since: datetime) -> list[tuple[str, datetime, float]]:
+        """항목 key 의 값 이력: (프로젝트, 시각, 값), 시각순"""
+        rows = self._connection().execute(
+            'SELECT project_id, observed_at, "value" FROM app_attention_history '
+            'WHERE "key" = ? AND observed_at >= ? AND "value" IS NOT NULL ORDER BY observed_at',
+            (key, _to_text(since))).fetchall()
+        return [(row["project_id"], datetime.fromisoformat(row["observed_at"]).replace(tzinfo=timezone.utc), row["value"]) for row in rows]

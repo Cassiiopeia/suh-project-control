@@ -31,10 +31,11 @@ MAINTENANCE_MAX_DURATION = timedelta(days=30)
 
 
 def register_admin_api(blueprint: Blueprint) -> None:
-    """관리자 API 5개를 관제소 블루프린트에 등록"""
+    """관리자 API 6개를 관제소 블루프린트에 등록"""
     blueprint.add_url_rule("/control/overview", "control_overview", _overview, methods=["GET"])
     blueprint.add_url_rule("/control/discord/sync", "control_discord_sync", _sync, methods=["POST"])
     blueprint.add_url_rule("/control/test-alert", "control_test_alert", _test_alert, methods=["POST"])
+    blueprint.add_url_rule("/control/events/resolve", "control_event_resolve", _resolve_event, methods=["POST"])
     blueprint.add_url_rule("/control/maintenance", "control_maintenance_set", _set_maintenance, methods=["POST"])
     blueprint.add_url_rule("/control/maintenance/<service_id>", "control_maintenance_clear", _clear_maintenance,
                            methods=["DELETE"])
@@ -53,6 +54,22 @@ def _overview():
     if runtime is None:
         return _unavailable()
     return jsonify(build_overview(runtime, datetime.now(timezone.utc)))
+
+
+def _resolve_event():
+    """최근 이벤트 묶음 해결 표시: {id, is_resolved} > 바뀐 행 수"""
+    runtime = get_runtime()
+    if runtime is None:
+        return _unavailable()
+    payload = request.get_json(silent=True)
+    event_id = payload.get("id") if isinstance(payload, dict) else None
+    if type(event_id) is not int:
+        return _invalid("id")
+    resolved_at = datetime.now(timezone.utc) if payload.get("is_resolved", True) is True else None
+    changed_count = runtime.store.set_event_group_resolved(event_id, resolved_at)
+    if not changed_count:
+        return jsonify({"error": "not_found"}), 404
+    return jsonify({"changed": changed_count})
 
 
 def _sync():
