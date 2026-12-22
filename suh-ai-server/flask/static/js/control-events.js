@@ -27,6 +27,8 @@
     const title = event.title === null ? '제목 저장 전에 받은 이벤트'
       : event.title.replace(TEST_PREFIX, '').replace('[' + event.project_id + '] ', '');
     summary.appendChild(createElement('div', 'font-medium break-words' + (event.is_resolved ? ' opacity-60' : ''), title));
+    // 일부만 회복한 경우의 안내 (회복 줄과 남은 문제 줄)
+    if (event.progress_text) summary.appendChild(createElement('div', 'text-xs text-warning', event.progress_text));
     summary.appendChild(createElement('div', 'text-xs opacity-60', projectName + ' · ' + window.ControlFormat.formatDateTime(event.created_at)));
     return summary;
   }

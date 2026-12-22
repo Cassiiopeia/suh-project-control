@@ -1,4 +1,5 @@
 """이벤트 기록(event_log): 중복 억제 > 내용 저장, 같은 문제 묶음 조회, 해결 표시"""
+import re
 from datetime import datetime, timedelta
 
 from service.control_tower.utc_text import from_utc_text as _from_text, to_utc_text as _to_text
@@ -10,7 +11,8 @@ EVENT_DEDUPE_WINDOW = timedelta(minutes=10)
 EVENT_GROUP_SCAN_LIMIT = 500
 
 # (회복 제목 문구, 그 회복이 해결하는 문제 제목 문구), 모든 서비스 공통
-RECOVERY_TITLE_PAIRS = (("운영 회복", "운영 이상"), ("연동 복구", "연동 끊김"))
+RECOVERY_TITLE_PAIRS = (("운영 회복", "운영 이상"), ("DB 연결 회복", "DB 연결 실패"), ("연동 복구", "연동 끊김"))
+RECOVERED_COUNT_PATTERN = re.compile(r"회복 (\d+)건")
 
 
 def recovered_problem_phrase(title: str | None) -> str | None:
@@ -21,15 +23,41 @@ def recovered_problem_phrase(title: str | None) -> str | None:
     return None
 
 
+def recovery_progress_text(title: str, open_count: int | None) -> str | None:
+    """일부 회복 안내: "3건 중 1건 회복, 2건 남음", 남은 건수가 0이거나 없으면 None"""
+    if not open_count:
+        return None
+    matched = RECOVERED_COUNT_PATTERN.search(title)
+    if matched is None:
+        return f"{open_count}건 남음"
+    recovered_count = int(matched.group(1))
+    return f"{recovered_count + open_count}건 중 {recovered_count}건 회복, {open_count}건 남음"
+
+
+def _annotate_partial_recoveries(groups: list[dict]) -> None:
+    """서비스별 가장 최근 회복이 일부 회복이면, 앞선 미해결 문제에도 같은 안내를 붙임 (groups 는 최신순)"""
+    latest_by_target: dict[tuple, str | None] = {}
+    for group in groups:
+        problem_phrase = recovered_problem_phrase(group["title"])
+        if problem_phrase is not None:
+            latest_by_target.setdefault((group["project_id"], problem_phrase), group["progress_text"])
+            continue
+        if group["is_resolved"] or group["title"] is None:
+            continue
+        for (project_id, phrase), progress_text in latest_by_target.items():
+            if project_id == group["project_id"] and phrase in group["title"]:
+                group["progress_text"] = progress_text
+
+
 class EventLogStoreMixin:
     def record_event(self, project_id: str, kind: str, dedupe_key: str | None, created_at: datetime,
                      severity: str | None = None, title: str | None = None, body: str | None = None,
-                     link_url: str | None = None) -> bool:
+                     link_url: str | None = None, open_count: int | None = None) -> bool:
         """같은 (프로젝트, 키)가 억제 시간 내 있으면 횟수만 늘리고 False, 키 없으면 항상 True"""
         with self._write_transaction() as connection:
-            # 회복 접수: 같은 서비스·종류의 앞선 문제를 해결 처리
+            # 회복 접수: 남은 이상이 0건일 때만 같은 서비스·종류의 앞선 문제를 해결 처리 (건수 없으면 유지)
             problem_phrase = recovered_problem_phrase(title)
-            if problem_phrase is not None:
+            if problem_phrase is not None and open_count == 0:
                 connection.execute(
                     "UPDATE event_log SET resolved_at = ? WHERE project_id = ? AND kind = ? "
                     "AND resolved_at IS NULL AND instr(title, ?) > 0 AND created_at <= ?",
@@ -41,13 +69,14 @@ class EventLogStoreMixin:
                 if duplicate is not None:
                     connection.execute(
                         "UPDATE event_log SET repeat_count = repeat_count + 1, last_seen_at = ?, "
-                        "resolved_at = NULL WHERE id = ?", (_to_text(created_at), duplicate["id"]))
+                        "resolved_at = NULL, open_count = ? WHERE id = ?",
+                        (_to_text(created_at), open_count, duplicate["id"]))
                     return False
             connection.execute(
                 "INSERT INTO event_log (project_id, kind, dedupe_key, created_at, severity, title, body, "
-                "link_url, last_seen_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                "link_url, last_seen_at, open_count) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (project_id, kind, dedupe_key or None, _to_text(created_at), severity, title, body, link_url,
-                 _to_text(created_at)))
+                 _to_text(created_at), open_count))
             return True
 
     def recent_events(self, limit: int) -> list[dict]:
@@ -68,12 +97,15 @@ class EventLogStoreMixin:
                     "severity": row["severity"], "title": row["title"], "body": row["body"],
                     "link_url": row["link_url"], "repeat_count": row["repeat_count"],
                     "is_recovery": is_recovery,
+                    "progress_text": recovery_progress_text(row["title"], row["open_count"]) if is_recovery else None,
                     # 회복 이벤트는 미해결로 세지 않음
                     "is_resolved": is_recovery or row["resolved_at"] is not None}
             else:
                 group["repeat_count"] += row["repeat_count"]
                 group["is_resolved"] = group["is_resolved"] and (is_recovery or row["resolved_at"] is not None)
-        return sorted(groups.values(), key=lambda group: group["created_at"], reverse=True)[:limit]
+        ordered_groups = sorted(groups.values(), key=lambda group: group["created_at"], reverse=True)
+        _annotate_partial_recoveries(ordered_groups)
+        return ordered_groups[:limit]
 
     def set_event_group_resolved(self, event_id: int, resolved_at: datetime | None) -> int:
         """대표 행과 같은 묶음 전체의 해결 시각 변경 (None = 다시 열기), 바뀐 행 수"""

@@ -242,6 +242,7 @@ COLUMN_MIGRATIONS = (
     ("event_log", "repeat_count", "INTEGER NOT NULL DEFAULT 1"),
     ("event_log", "last_seen_at", "TEXT"),
     ("event_log", "resolved_at", "TEXT"),
+    ("event_log", "open_count", "INTEGER"),
 )
 
 
