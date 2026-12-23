@@ -1,14 +1,33 @@
 {
   "metadata": {
-    "lastUpdated": "2026-12-23T11:54:13Z",
-    "currentVersion": "2.0.124",
+    "lastUpdated": "2026-12-23T13:07:44Z",
+    "currentVersion": "2.0.125",
     "projectType": "python",
-    "totalReleases": 112,
+    "totalReleases": 113,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.125",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-23",
+      "pr_number": 295,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **개선**\n  * AI 서버 배포가 접속 끊김에 덜 실패하고, 실패하면 이슈로 알립니다.",
+      "parsed_changes": {
+        "개선": {
+          "title": "개선",
+          "items": [
+            "AI 서버 배포가 접속 끊김에 덜 실패하고, 실패하면 이슈로 알립니다."
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.124",
       "project_type": "python",
