@@ -25,9 +25,9 @@
 #
 # 서버 접속 단계 재시도 (#229):
 # - 서버 sshd가 무작위 대입 공격으로 MaxStartups 초과 시 새 연결을 끊음
-# - 업로드: wretry.action으로 감싸 실패 시 재시도 (appleboy scp는 Docker 액션)
-# - 원격 스크립트 4개: ssh_with_retry.sh로 접속 실패(255)일 때만 재시도
-#   (appleboy ssh v1.1.0은 composite 액션 > wretry 미지원)
+# - 업로드와 원격 명령 모두 ssh_with_retry.sh: 접속 실패일 때만 간격을 늘려 재시도 (#225)
+# - 업로드: 압축 1개 전송 > SHA-256 일치할 때만 C:/AI/ 에 풀기 (전송이 끊긴 파일은 풀지 않음)
+# - 실패: "AI 서버 배포 실패" 이슈 생성 또는 댓글
 #
 # 트리거 조건:
 # - main, deploy 브랜치에 push 시 자동 실행
@@ -57,9 +57,11 @@ env:
   SERVER_SSH_PORT: 2023
   # 접속 방식: password(기본) | key (저장소 변수로 전환, #238)
   SSH_AUTH_METHOD: ${{ vars.AI_SERVER_SSH_AUTH_METHOD || 'password' }}
-  # 접속 단계 재시도: 최대 시도 횟수, 시도 간격 (30초)
-  SSH_RETRY_ATTEMPT_LIMIT: 6
-  SSH_RETRY_DELAY_MILLISECONDS: 30000
+  # 접속 단계 재시도: 최대 시도 횟수, 첫 간격 (15초, 시도마다 증가)
+  SSH_RETRY_ATTEMPT_LIMIT: 8
+  SSH_RETRY_DELAY_MILLISECONDS: 15000
+  # 서버에 올리는 압축 파일 (실행별 이름)
+  UPLOAD_ARCHIVE_PATH: C:/AI/suh-ai-server-upload-${{ github.run_id }}.tar.gz
 
 jobs:
   prepare-and-upload:
@@ -107,22 +109,43 @@ jobs:
             echo "[INFO] FLASK_ENV_FILE secret not set - skip (.env unchanged on server)"
           fi
 
-      # with 값은 wretry가 YAML로 다시 파싱 > 비밀값은 toJSON으로 따옴표 처리 (특수문자 보호)
-      - name: suh-ai-server 폴더 업로드
-        uses: Wandalen/wretry.action@e68c23e6309f2871ca8ae4763e7629b9c258e1ea # v3.8.0
-        with:
-          action: appleboy/scp-action@v0.1.7
-          attempt_limit: ${{ env.SSH_RETRY_ATTEMPT_LIMIT }}
-          attempt_delay: ${{ env.SSH_RETRY_DELAY_MILLISECONDS }}
-          with: |
-            host: ${{ toJSON(secrets.SERVER_HOST) }}
-            username: ${{ toJSON(secrets.SERVER_USER) }}
-            port: ${{ env.SERVER_SSH_PORT }}
-            password: ${{ env.SSH_AUTH_METHOD == 'key' && '""' || toJSON(secrets.SERVER_PASSWORD) }}
-            key: ${{ env.SSH_AUTH_METHOD == 'key' && toJSON(secrets.SSH_KEY) || '""' }}
-            source: "suh-ai-server"
-            target: "C:/AI/"
-            rm: false
+      - name: sshpass 설치
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+
+      - name: 업로드 압축 만들기
+        run: |
+          tar -czf "$RUNNER_TEMP/upload.tar.gz" suh-ai-server
+          echo "UPLOAD_ARCHIVE_SHA256=$(sha256sum "$RUNNER_TEMP/upload.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: suh-ai-server 압축 업로드
+        run: .github/scripts/ssh_with_retry.sh --upload "$RUNNER_TEMP/upload.tar.gz" "$UPLOAD_ARCHIVE_PATH"
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+
+      # 다시 실행해도 같은 결과 (압축은 남겨 두고 다음 단계에서 삭제)
+      - name: 서버에서 검증 후 압축 풀기
+        run: >-
+          .github/scripts/ssh_with_retry.sh "powershell -NoProfile -Command \"if ((Get-FileHash -Algorithm SHA256 '$UPLOAD_ARCHIVE_PATH').Hash -ne '$UPLOAD_ARCHIVE_SHA256') { Write-Host '[ERROR] upload checksum mismatch'; exit 1 }; tar -xzf '$UPLOAD_ARCHIVE_PATH' -C 'C:/AI'; exit \$LASTEXITCODE\""
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+
+      # 압축에 flask/.env 포함 > 성공·실패 공통 삭제
+      - name: 서버의 업로드 압축 삭제
+        if: always()
+        continue-on-error: true
+        run: >-
+          .github/scripts/ssh_with_retry.sh "powershell -NoProfile -Command \"Remove-Item -Force -ErrorAction SilentlyContinue '$UPLOAD_ARCHIVE_PATH'; exit 0\""
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
 
   deploy-and-restart:
     name: 배포 및 서비스 재시작
@@ -170,3 +193,23 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+
+  # 실패를 놓치지 않게 이슈로 남김 (12-22 배포 누락, #225)
+  report-failure:
+    name: 배포 실패 알림
+    runs-on: ubuntu-latest
+    needs: [prepare-and-upload, deploy-and-restart]
+    if: failure()
+    permissions:
+      issues: write
+    steps:
+      - name: 이슈 생성 또는 댓글
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: "AI 서버 배포 실패"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="AI 서버에 배포되지 않았거나 일부만 반영됐습니다. 커밋 ${GITHUB_SHA::7}, 실행: ${RUN_URL}"
+          number="$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then gh issue comment "$number" --body "$body"; else gh issue create --title "$ISSUE_TITLE" --body "$body"; fi
