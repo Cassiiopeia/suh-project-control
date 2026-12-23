@@ -81,6 +81,12 @@
     alert.innerHTML = '<span>' + message + '</span>';
     toast.appendChild(alert);
     setTimeout(() => alert.remove(), 4000);
+
+    // 모달(top layer)이 열려 있으면 z-index 로는 못 올라감 > 열린 모달 안으로 이동, 닫히면 복귀 (#235)
+    const openDialog = Array.from(document.querySelectorAll('dialog[open]')).pop();
+    const host = openDialog || document.body;
+    if (toast.parentElement !== host) host.appendChild(toast);
+    if (openDialog) openDialog.addEventListener('close', () => document.body.appendChild(toast), { once: true });
   };
 
   /* ---------- 5. 공통 모델 패밀리 및 필터 처리 유틸리티 ---------- */
