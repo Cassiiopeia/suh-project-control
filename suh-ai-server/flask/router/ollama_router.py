@@ -91,6 +91,17 @@ def chat():
             auto_unload=auto_unload,
         )
 
+        if not (result['content'] or '').strip():
+            # 빈 답을 성공으로 돌려주면 호출자는 JSON 파싱 오류만 보고 원인을 알 수 없다.
+            reason = result.get('done_reason') or 'unknown'
+            logger.error(f"Ollama chat returned empty content (model={model}, done_reason={reason})")
+            return jsonify({
+                'success': False,
+                'error': f'모델이 빈 응답을 돌려줬습니다 (model={model}, done_reason={reason})',
+                'done_reason': reason,
+                'metrics': result['metrics'],
+            }), 502
+
         logger.info(f"Ollama chat completed (model={model})")
 
         return jsonify({
