@@ -110,6 +110,7 @@ class OllamaService:
 
             return {
                 'content': response.message.content,
+                'done_reason': response.done_reason,
                 'metrics': {
                     'total_duration_ms': _ns_to_ms(response.total_duration),
                     'load_duration_ms': _ns_to_ms(response.load_duration),
