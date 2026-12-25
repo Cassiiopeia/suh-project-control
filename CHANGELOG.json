@@ -1,14 +1,41 @@
 {
   "metadata": {
-    "lastUpdated": "2026-12-25T07:13:29Z",
-    "currentVersion": "2.0.128",
+    "lastUpdated": "2026-12-25T07:32:34Z",
+    "currentVersion": "2.0.129",
     "projectType": "python",
-    "totalReleases": 116,
+    "totalReleases": 117,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.129",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-25",
+      "pr_number": 318,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **버그 수정**\n  * 서버 배포가 실패하면 실패로 끝나고 알림이 옴\n  * 팰월드 업데이트 중에는 시작·중지·재시작을 거절\n* **개선**\n  * 접속 요청 확인 규칙을 더 엄격하게 적용\n  * 배포는 한 번에 하나만 실행",
+      "parsed_changes": {
+        "버그_수정": {
+          "title": "버그 수정",
+          "items": [
+            "서버 배포가 실패하면 실패로 끝나고 알림이 옴",
+            "팰월드 업데이트 중에는 시작·중지·재시작을 거절"
+          ]
+        },
+        "개선": {
+          "title": "개선",
+          "items": [
+            "접속 요청 확인 규칙을 더 엄격하게 적용",
+            "배포는 한 번에 하나만 실행"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.128",
       "project_type": "python",
