@@ -75,36 +75,10 @@ jobs:
           fetch-depth: 0
 
       - name: Nginx 설정 파일에 API 키 주입
-        run: |
-          echo "[INFO] API key list injection started..."
-
-          # 쉼표 구분 키 목록 > 한 줄에 하나 (앞뒤 공백·빈 항목 제거)
-          split_keys() { tr ',' '\n' <<< "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' || true; }
-          # 키 목록 > nginx map 항목
-          to_nginx_map() { while IFS= read -r key; do printf '"%s" 1;\\n        ' "$key"; done <<< "$1"; }
-
-          AI_KEYS=$(split_keys "${{ secrets.OLLAMA_API_KEY_LIST }}")
-          ADMIN_KEYS=$(split_keys "${{ secrets.ADMIN_API_KEY_LIST }}")
-
-          # 관리자 키 없이 배포하지 않음 (AI 키와 같은 값도 거부)
-          if [ -z "$AI_KEYS" ] || [ -z "$ADMIN_KEYS" ]; then
-            echo "::error::OLLAMA_API_KEY_LIST and ADMIN_API_KEY_LIST secrets are both required"
-            exit 1
-          fi
-          if grep -qxFf <(echo "$AI_KEYS") <<< "$ADMIN_KEYS"; then
-            echo "::error::ADMIN_API_KEY_LIST must not reuse a key from OLLAMA_API_KEY_LIST"
-            exit 1
-          fi
-
-          # 플레이스홀더를 실제 키로 치환
-          sed -i "s|{{OLLAMA_API_KEY_LIST}}|$(to_nginx_map "$AI_KEYS")|g" suh-ai-server/config/nginx.conf
-          sed -i "s|{{ADMIN_API_KEY_LIST}}|$(to_nginx_map "$ADMIN_KEYS")|g" suh-ai-server/config/nginx.conf
-
-          echo "[SUCCESS] API key injection completed"
-
-          # 검증 (민감 정보 마스킹)
-          echo "[INFO] Configuration preview:"
-          grep -A 5 "map \$api_key_candidate" suh-ai-server/config/nginx.conf | sed 's/"[^"]*"/"****"/g' || echo "[WARN] Preview failed (may be normal)"
+        run: python3 .github/scripts/inject_nginx_keys.py suh-ai-server/config/nginx.conf
+        env:
+          OLLAMA_API_KEY_LIST: ${{ secrets.OLLAMA_API_KEY_LIST }}
+          ADMIN_API_KEY_LIST: ${{ secrets.ADMIN_API_KEY_LIST }}
 
       - name: Flask .env 생성 (GitHub Secret)
         run: |
