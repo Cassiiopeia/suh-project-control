@@ -185,7 +185,8 @@ class TtsService:
         self._run_docker(['rm', '-f', spec['container']], check=False)
         args = (['run', '-d', '--name', spec['container'],
                  '--restart', 'unless-stopped',
-                 '-p', f"{spec['port']}:{spec['port']}"]
+                 # 같은 PC 의 Flask 만 접속 (외부 접근은 키 검사를 거치는 /tts 로)
+                 '-p', f"127.0.0.1:{spec['port']}:{spec['port']}"]
                 + spec['docker_args'] + [spec['image']] + spec['command'])
         self._run_docker(args, timeout=300)
         self._invalidate_state_cache()
