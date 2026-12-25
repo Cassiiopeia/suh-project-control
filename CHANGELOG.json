@@ -1,14 +1,46 @@
 {
   "metadata": {
-    "lastUpdated": "2026-12-23T13:07:44Z",
-    "currentVersion": "2.0.125",
+    "lastUpdated": "2026-12-25T05:52:25Z",
+    "currentVersion": "2.0.126",
     "projectType": "python",
-    "totalReleases": 113,
+    "totalReleases": 114,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.126",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-25",
+      "pr_number": 307,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **새 기능**\n  * 관제소에 `컴퓨터 켜기`(Wake on LAN) 화면 추가: 컴퓨터 등록·수정·삭제, 매직 패킷 전송, 켜짐 확인, 감사 로그\n  * Ollama 정식 버전 주간 자동 업데이트·되돌리기 스크립트 추가 (예약 작업 등록은 별도)\n\n* **버그 수정**\n  * Ollama 채팅이 빈 답변을 돌려주면 성공이 아니라 실패(502)로 알림\n\n* **개선**\n  * gbrain의 한 번만 보이는 비밀값 창은 복사 전에 닫으면 다시 확인",
+      "parsed_changes": {
+        "새_기능": {
+          "title": "새 기능",
+          "items": [
+            "관제소에 `컴퓨터 켜기`(Wake on LAN) 화면 추가: 컴퓨터 등록·수정·삭제, 매직 패킷 전송, 켜짐 확인, 감사 로그",
+            "Ollama 정식 버전 주간 자동 업데이트·되돌리기 스크립트 추가 (예약 작업 등록은 별도)"
+          ]
+        },
+        "버그_수정": {
+          "title": "버그 수정",
+          "items": [
+            "Ollama 채팅이 빈 답변을 돌려주면 성공이 아니라 실패(502)로 알림"
+          ]
+        },
+        "개선": {
+          "title": "개선",
+          "items": [
+            "gbrain의 한 번만 보이는 비밀값 창은 복사 전에 닫으면 다시 확인"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.125",
       "project_type": "python",
