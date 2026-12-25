@@ -7,6 +7,9 @@ import socket
 import tempfile
 import os
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 import logging
 from typing import Optional
 from urllib.parse import urljoin
@@ -34,6 +37,49 @@ def _require_public_url(url: str):
             raise ValueError("image_url is not allowed")
 
 
+def _require_public_peer(connected_socket):
+    """실제로 연결된 주소 확인 (검사 뒤 이름이 내부 주소로 다시 풀려도 요청을 보내기 전에 끊음)"""
+    address = ipaddress.ip_address(connected_socket.getpeername()[0].split('%')[0])
+    address = getattr(address, 'ipv4_mapped', None) or address
+    if not address.is_global:
+        connected_socket.close()
+        raise ValueError("image_url is not allowed")
+    return connected_socket
+
+
+class _PublicHTTPConnection(HTTPConnection):
+    def _new_conn(self):
+        return _require_public_peer(super()._new_conn())
+
+
+class _PublicHTTPSConnection(HTTPSConnection):
+    def _new_conn(self):
+        return _require_public_peer(super()._new_conn())
+
+
+class _PublicHTTPPool(HTTPConnectionPool):
+    ConnectionCls = _PublicHTTPConnection
+
+
+class _PublicHTTPSPool(HTTPSConnectionPool):
+    ConnectionCls = _PublicHTTPSConnection
+
+
+class _PublicOnlyAdapter(HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {'http': _PublicHTTPPool, 'https': _PublicHTTPSPool}
+
+
+def _open_public_session() -> requests.Session:
+    session = requests.Session()
+    # 환경 프록시를 거치면 연결 상대 확인이 불가
+    session.trust_env = False
+    session.mount('http://', _PublicOnlyAdapter())
+    session.mount('https://', _PublicOnlyAdapter())
+    return session
+
+
 def download_image_from_url(url: str, timeout: int = 30) -> bytes:
     """
     Download image from URL
@@ -51,14 +97,15 @@ def download_image_from_url(url: str, timeout: int = 30) -> bytes:
     """
     logger.info(f"Downloading image from URL: {url}")
     # 리다이렉트 대상도 같은 검사를 받도록 직접 따라감
-    for _ in range(MAX_IMAGE_REDIRECTS + 1):
-        _require_public_url(url)
-        response = requests.get(url, timeout=timeout, allow_redirects=False)
-        if not response.is_redirect:
-            break
-        url = urljoin(url, response.headers['Location'])
-    else:
-        raise ValueError("image_url redirects too many times")
+    with _open_public_session() as session:
+        for _ in range(MAX_IMAGE_REDIRECTS + 1):
+            _require_public_url(url)
+            response = session.get(url, timeout=timeout, allow_redirects=False)
+            if not response.is_redirect:
+                break
+            url = urljoin(url, response.headers['Location'])
+        else:
+            raise ValueError("image_url redirects too many times")
     response.raise_for_status()
     return response.content
 

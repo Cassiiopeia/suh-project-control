@@ -18,16 +18,21 @@ from service.audit_service import AuditAction, AuditCategory
 
 logger = logging.getLogger(__name__)
 
+# nginx 와 Flask 는 같은 PC (run.py 가 127.0.0.1 에만 열림)
+LOCAL_PROXY_ADDRESS = '127.0.0.1'
+
 
 def client_info() -> dict:
-    """XFF 체인 분해: 첫 항목=실제 클라이언트, 나머지=경유 프록시"""
+    """client_ip = 같은 PC 의 nginx 가 정한 X-Real-IP (XFF 앞 항목은 요청자가 보낸 값이라 원문 체인에만 남김)"""
     forwarded = request.headers.get('X-Forwarded-For', '')
     hops = [h.strip() for h in forwarded.split(',') if h.strip()]
     fallback = request.remote_addr or 'unknown'
+    real_ip = request.headers.get('X-Real-IP', '').strip() if fallback == LOCAL_PROXY_ADDRESS else ''
+    client_ip = real_ip or fallback
     return {
         'actor_ip': forwarded if hops else fallback,  # 하위호환용 원문 체인
-        'client_ip': hops[0] if hops else fallback,
-        'proxy_chain': hops[1:],
+        'client_ip': client_ip,
+        'proxy_chain': [hop for hop in hops if hop != client_ip],
         'user_agent': request.headers.get('User-Agent'),
     }
 

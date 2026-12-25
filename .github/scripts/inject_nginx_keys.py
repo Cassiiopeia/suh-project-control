@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""nginx.conf 의 키 자리표시자를 map 항목으로 치환 (배포 워크플로우 전용)
+"""nginx.conf 의 자리표시자 치환: 키 > map 항목, 신뢰 프록시 > set_real_ip_from (배포 워크플로우 전용)
 
 nginx map 의 문자열 항목은 대소문자를 구분하지 않으므로 키는 정규식 항목("~^...$")으로 넣음
-키 값은 출력하지 않음 (개수만)
+키·주소 값은 출력하지 않음 (개수만)
 """
+import ipaddress
 import os
 import re
 import sys
@@ -20,7 +21,18 @@ def to_map_entry(key: str) -> str:
     return '"' + pattern.replace('\\', '\\\\').replace('"', '\\"') + '" 1;'
 
 
-def inject(conf: str, ai_keys: list, admin_keys: list) -> str:
+def to_trust_directive(address: str) -> str:
+    """IP 또는 CIDR 1건 > set_real_ip_from (형식이 아니면 ValueError, 값은 문구에 넣지 않음)"""
+    try:
+        network = ipaddress.ip_network(address, strict=False)
+    except ValueError:
+        raise ValueError('TRUSTED_PROXY_LIST has an entry that is not an IP address or CIDR') from None
+    if network.prefixlen == 0:
+        raise ValueError('TRUSTED_PROXY_LIST must not trust every address')
+    return f'set_real_ip_from {network};'
+
+
+def inject(conf: str, ai_keys: list, admin_keys: list, trusted_proxies: list) -> str:
     if not ai_keys or not admin_keys:
         raise ValueError('OLLAMA_API_KEY_LIST and ADMIN_API_KEY_LIST secrets are both required')
     if set(ai_keys) & set(admin_keys):
@@ -29,22 +41,27 @@ def inject(conf: str, ai_keys: list, admin_keys: list) -> str:
         if placeholder not in conf:
             raise ValueError(f'{placeholder} not found in nginx.conf')
         conf = conf.replace(placeholder, '\n        '.join(to_map_entry(key) for key in keys))
-    return conf
+    if '{{TRUSTED_PROXY_LIST}}' not in conf:
+        raise ValueError('{{TRUSTED_PROXY_LIST}} not found in nginx.conf')
+    return conf.replace('{{TRUSTED_PROXY_LIST}}', '\n    '.join(map(to_trust_directive, trusted_proxies)))
 
 
 def main(path: str) -> int:
     ai_keys = split_keys(os.environ.get('OLLAMA_API_KEY_LIST', ''))
     admin_keys = split_keys(os.environ.get('ADMIN_API_KEY_LIST', ''))
+    trusted_proxies = split_keys(os.environ.get('TRUSTED_PROXY_LIST', ''))
     with open(path, encoding='utf-8', newline='') as source:
         conf = source.read()
     try:
-        conf = inject(conf, ai_keys, admin_keys)
+        conf = inject(conf, ai_keys, admin_keys, trusted_proxies)
     except ValueError as error:
         print(f'::error::{error}')
         return 1
     with open(path, 'w', encoding='utf-8', newline='') as target:
         target.write(conf)
-    print(f'[SUCCESS] API keys injected (ai={len(ai_keys)}, admin={len(admin_keys)})')
+    print(f'[SUCCESS] API keys injected (ai={len(ai_keys)}, admin={len(admin_keys)}, trusted proxies={len(trusted_proxies)})')
+    if not trusted_proxies:
+        print('::warning::AI_SERVER_TRUSTED_PROXY_LIST is empty: clients behind the reverse proxy share one rate limit')
     return 0
 
 

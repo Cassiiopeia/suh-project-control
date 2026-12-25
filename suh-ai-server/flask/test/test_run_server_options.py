@@ -29,13 +29,13 @@ def test_serve_keeps_forwarded_headers_for_audit_ip():
 
 def test_internal_image_url_is_never_requested():
     for url in ('http://127.0.0.1:5000/x', 'http://localhost/x', 'http://[::ffff:127.0.0.1]/x', 'http://10.0.0.1/x'):
-        with mock.patch.object(common_util.requests, 'get') as get, pytest.raises(ValueError):
+        with mock.patch.object(common_util.requests.Session, 'get') as get, pytest.raises(ValueError):
             common_util.download_image_from_url(url)
         get.assert_not_called()
 
 
 def test_image_url_redirect_to_internal_address_is_refused():
     redirect = mock.Mock(is_redirect=True, headers={'Location': 'http://127.0.0.1:5000/x'})
-    with mock.patch.object(common_util.requests, 'get', return_value=redirect) as get, pytest.raises(ValueError):
+    with mock.patch.object(common_util.requests.Session, 'get', return_value=redirect) as get, pytest.raises(ValueError):
         common_util.download_image_from_url('http://93.184.215.14/a.png')
     assert get.call_count == 1

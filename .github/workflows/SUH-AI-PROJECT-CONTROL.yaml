@@ -43,6 +43,7 @@
 # - SSH_KEY: 배포 전용 ed25519 비밀 키 (key 방식)
 # - OLLAMA_API_KEY_LIST: AI 호출용 API 키 리스트 (쉼표 구분)
 # - ADMIN_API_KEY_LIST: 관리 기능 전용 API 키 리스트 (쉼표 구분, AI 키와 다른 값, 없으면 배포 실패)
+# - AI_SERVER_TRUSTED_PROXY_LIST: 앞단 리버스 프록시의 IP·CIDR (쉼표 구분, 없으면 아무도 신뢰하지 않음)
 #
 # ===================================================================
 
@@ -85,6 +86,7 @@ jobs:
         env:
           OLLAMA_API_KEY_LIST: ${{ secrets.OLLAMA_API_KEY_LIST }}
           ADMIN_API_KEY_LIST: ${{ secrets.ADMIN_API_KEY_LIST }}
+          TRUSTED_PROXY_LIST: ${{ secrets.AI_SERVER_TRUSTED_PROXY_LIST }}
 
       - name: Flask .env 생성 (GitHub Secret)
         run: |
