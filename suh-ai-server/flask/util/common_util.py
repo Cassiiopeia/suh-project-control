@@ -2,13 +2,36 @@
 Common utility functions for image processing
 """
 import base64
+import ipaddress
+import socket
 import tempfile
 import os
 import requests
 import logging
 from typing import Optional
+from urllib.parse import urljoin
+from urllib3.util import parse_url
 
 logger = logging.getLogger(__name__)
+
+
+MAX_IMAGE_REDIRECTS = 5
+
+
+def _require_public_url(url: str):
+    """외부 주소만 허용 (내부 주소는 nginx 키 검사를 거치지 않고 관리 기능에 닿음). 아니면 ValueError"""
+    host = parse_url(url).host
+    if not host:
+        raise ValueError("image_url is not allowed")
+    try:
+        resolved = socket.getaddrinfo(host.strip('[]'), None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        raise ValueError("image_url is not allowed") from None
+    for entry in resolved:
+        address = ipaddress.ip_address(entry[4][0].split('%')[0])
+        address = getattr(address, 'ipv4_mapped', None) or address
+        if not address.is_global:
+            raise ValueError("image_url is not allowed")
 
 
 def download_image_from_url(url: str, timeout: int = 30) -> bytes:
@@ -24,9 +47,18 @@ def download_image_from_url(url: str, timeout: int = 30) -> bytes:
         
     Raises:
         requests.RequestException: If download fails
+        ValueError: If the address is not public
     """
     logger.info(f"Downloading image from URL: {url}")
-    response = requests.get(url, timeout=timeout)
+    # 리다이렉트 대상도 같은 검사를 받도록 직접 따라감
+    for _ in range(MAX_IMAGE_REDIRECTS + 1):
+        _require_public_url(url)
+        response = requests.get(url, timeout=timeout, allow_redirects=False)
+        if not response.is_redirect:
+            break
+        url = urljoin(url, response.headers['Location'])
+    else:
+        raise ValueError("image_url redirects too many times")
     response.raise_for_status()
     return response.content
 

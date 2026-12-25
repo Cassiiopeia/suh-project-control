@@ -32,7 +32,7 @@ if __name__ == '__main__':
     logger.info("=" * 50)
     logger.info("Starting Flask OCR API (Production Mode)")
     logger.info("=" * 50)
-    logger.info(f"Server: http://0.0.0.0:5000")
+    logger.info(f"Server: http://127.0.0.1:5000")
     logger.info(f"Nginx Proxy: http://your-server:11436")
     logger.info(f"Log file: {log_file}")
     logger.info("=" * 50)
@@ -94,7 +94,7 @@ if __name__ == '__main__':
     # Start production server
     serve(
         app,
-        host='0.0.0.0',
+        host='127.0.0.1',  # 같은 PC 의 nginx·감시만 접속 (키 검사는 nginx)
         port=5000,
         threads=16,  # TTS 합성 등 장시간 요청과 폴링이 겹쳐도 여유 있게
         # 기본 120초로는 벤치마크 중 reasoning 모델 추론이 끝나기 전에 연결이 끊긴다.

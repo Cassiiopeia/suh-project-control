@@ -195,7 +195,7 @@ try {
     Start-Sleep -Seconds 3
 
     try {
-        $response = Invoke-WebRequest -Uri "http://localhost:5000/health" -UseBasicParsing -TimeoutSec 5
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:5000/health" -UseBasicParsing -TimeoutSec 5
         if ($response.StatusCode -eq 200) {
             Write-Host "[SUCCESS] Flask health check passed"
             Write-Host "[INFO] Response: $($response.Content)"
