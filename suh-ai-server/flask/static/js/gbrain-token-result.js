@@ -77,6 +77,7 @@
     getElement('token-team-guide-text').value = created.is_team
       ? buildTeammateGuide(created.brain, serverName, cliCommand, created.token.scopes) : '';
     applyBrainKind(!!created.is_team);
+    window.gbrainSecretGuard.arm(getElement('token-secret-modal'));
     getElement('token-secret-modal').showModal();
   }
 
@@ -111,6 +112,7 @@
     if (navigator.clipboard && window.isSecureContext) {
       try {
         await navigator.clipboard.writeText(field.value);
+        window.gbrainSecretGuard.release(field.closest('dialog'));
         showToast('복사했어요', 'success');
         return 'clipboard';
       } catch (error) {
@@ -118,6 +120,7 @@
       }
     }
     if (copyBySelection(field)) {
+      window.gbrainSecretGuard.release(field.closest('dialog'));
       showToast('복사했어요', 'success');
       return 'selection';
     }

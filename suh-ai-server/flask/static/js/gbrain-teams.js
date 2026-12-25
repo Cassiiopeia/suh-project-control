@@ -128,6 +128,7 @@
     const writerSecret = responseBody.writer_secret;
     getElement('team-writer-secret').hidden = !writerSecret;
     getElement('team-writer-connection-url').value = writerSecret ? writerSecret.sync_connection_url : '';
+    if (writerSecret) window.gbrainSecretGuard.arm(getElement('team-result-modal'));
     getElement('team-result-modal').showModal();
   }
 
