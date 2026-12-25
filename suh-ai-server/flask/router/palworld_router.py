@@ -30,7 +30,10 @@ def status():
 
 def _control(action_name):
     try:
-        getattr(palworld_service, action_name)()
+        with palworld_updater.server_control():
+            getattr(palworld_service, action_name)()
+    except palworld_updater.UpdateInProgressError as e:
+        return jsonify({'success': False, 'error': str(e)}), 409
     except Exception as e:
         logger.error(f"{action_name} error: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -194,7 +197,7 @@ def update_server():
     """서버 바이너리 업데이트 시작 (백업→중지→steamcmd→시작, 백그라운드 실행)"""
     set_audit_detail({'trigger': 'manual'})
     if not palworld_updater.start_update('manual', client_info()['client_ip']):
-        return jsonify({'error': '이미 업데이트가 진행 중입니다'}), 409
+        return jsonify({'error': '업데이트 또는 서버 제어가 진행 중입니다'}), 409
     return jsonify({'started': True}), 202
 
 

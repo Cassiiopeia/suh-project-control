@@ -293,7 +293,11 @@ async function saveSettings() {
 async function stopSaveRestart() {
   if (!(await confirmAction('서버를 중지하고 설정 저장 후 재시작합니다. 진행할까요?'))) return;
   try {
-    await apiFetch(API + '/stop', { method: 'POST' });
+    const stopResp = await apiFetch(API + '/stop', { method: 'POST' });
+    if (!stopResp.ok) {
+      showToast((await stopResp.json()).error || '중지 실패', 'error');
+      return;
+    }
     showToast('서버 중지 완료, 설정 저장 중…', 'info');
     const resp = await apiFetch(API + '/settings', {
       method: 'PUT', body: JSON.stringify(collectChanges()),
@@ -302,7 +306,11 @@ async function stopSaveRestart() {
       showToast('설정 저장 실패: ' + (await resp.json()).error, 'error');
       return;
     }
-    await apiFetch(API + '/start', { method: 'POST' });
+    const startResp = await apiFetch(API + '/start', { method: 'POST' });
+    if (!startResp.ok) {
+      showToast((await startResp.json()).error || '시작 실패', 'error');
+      return;
+    }
     showToast('설정 저장 후 서버 재시작 완료', 'success');
   } catch (e) { showToast(String(e), 'error'); }
   setTimeout(refreshStatus, 2000);
@@ -444,7 +452,7 @@ async function startServerUpdate() {
   if (!(await confirmAction('서버를 중지하고 새 버전을 다운로드합니다. 수 분이 걸리고 접속 중인 플레이어는 끊깁니다. 진행할까요?'))) return;
   try {
     const resp = await apiFetch(API + '/update', { method: 'POST' });
-    if (resp.status === 409) { showToast('이미 업데이트가 진행 중입니다', 'warning'); return; }
+    if (resp.status === 409) { showToast((await resp.json()).error, 'warning'); return; }
     showToast('서버 업데이트 시작', 'info');
     await pollUpdateStatus();
   } catch (e) { showToast(String(e), 'error'); }

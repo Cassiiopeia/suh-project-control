@@ -5,6 +5,11 @@ on:
     branches: [ "main", "deploy" ]
   workflow_dispatch:
 
+# main 과 deploy 푸시가 겹쳐도 같은 서버 폴더에는 한 번에 하나만 (진행 중 배포는 끊지 않음)
+concurrency:
+  group: suh-project-control-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

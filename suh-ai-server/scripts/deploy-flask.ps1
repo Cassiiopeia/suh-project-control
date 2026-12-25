@@ -75,14 +75,13 @@ try {
         exit 1
     }
 
-    try {
-        & $pythonExe -m pip install -r $requirementsPath --quiet --upgrade
-        Write-Host "[SUCCESS] Python dependencies installed/updated"
-    }
-    catch {
-        Write-Host "[ERROR] Failed to install dependencies: $($_.Exception.Message)"
+    # pip 실패는 예외가 아니라 종료 코드로만 옴 (서비스 중지 전에 끝내 기존 서버는 계속 동작)
+    & $pythonExe -m pip install -r $requirementsPath --quiet --upgrade
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to install dependencies (pip exit $LASTEXITCODE)"
         exit 1
     }
+    Write-Host "[SUCCESS] Python dependencies installed/updated"
 
     # Claude 로그인 코드 조회용 Chromium (경로는 config/claude_login_config.py PLAYWRIGHT_BROWSERS_DIRECTORY 와 동일)
     # 실패해도 배포는 계속 (해당 화면만 browser_error)
@@ -190,23 +189,32 @@ try {
         }
     }
 
-    # Verify Flask is responding
+    # Verify Flask is responding (기동 때 DB 마이그레이션이 있어 시간을 두고 재시도, 끝까지 실패하면 배포 실패)
     Write-Host "[INFO] Verifying Flask health endpoint..."
-    Start-Sleep -Seconds 3
+    $healthAttemptLimit = 20
+    $healthDelaySeconds = 3
+    $isHealthy = $false
 
-    try {
-        $response = Invoke-WebRequest -Uri "http://127.0.0.1:5000/health" -UseBasicParsing -TimeoutSec 5
-        if ($response.StatusCode -eq 200) {
-            Write-Host "[SUCCESS] Flask health check passed"
-            Write-Host "[INFO] Response: $($response.Content)"
-        }
-        else {
+    for ($attempt = 1; $attempt -le $healthAttemptLimit; $attempt++) {
+        Start-Sleep -Seconds $healthDelaySeconds
+        try {
+            $response = Invoke-WebRequest -Uri "http://127.0.0.1:5000/health" -UseBasicParsing -TimeoutSec 5
+            if ($response.StatusCode -eq 200) {
+                Write-Host "[SUCCESS] Flask health check passed (attempt $attempt)"
+                Write-Host "[INFO] Response: $($response.Content)"
+                $isHealthy = $true
+                break
+            }
             Write-Host "[WARN] Flask health check returned status: $($response.StatusCode)"
         }
+        catch {
+            Write-Host "[WARN] Flask health check attempt ${attempt}/${healthAttemptLimit}: $($_.Exception.Message)"
+        }
     }
-    catch {
-        Write-Host "[WARN] Flask health check failed: $($_.Exception.Message)"
-        Write-Host "[INFO] Service may still be starting up..."
+
+    if (-not $isHealthy) {
+        Write-Host "[ERROR] Flask health check failed after $healthAttemptLimit attempts"
+        exit 1
     }
 
     Write-Host "[SUCCESS] Flask deployment completed"
