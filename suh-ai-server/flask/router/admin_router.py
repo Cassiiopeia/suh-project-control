@@ -40,6 +40,12 @@ def palworld():
     return render_template('admin/palworld.html', root='..', active='palworld')
 
 
+@admin_bp.route('/admin/wake', methods=['GET'])
+def wake():
+    """컴퓨터 켜기 (Wake on LAN) 페이지"""
+    return render_template('admin/wake.html', root='..', active='wake')
+
+
 @admin_bp.route('/admin/audit', methods=['GET'])
 def audit():
     """관리 행위 감사로그 페이지"""
