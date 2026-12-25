@@ -3,7 +3,8 @@
 ## 릴리스 노트
 
 * **개선**
-  * AI 호출용 키와 관리 기능용 키를 분리: 기존 키는 AI 호출에 그대로 쓰고, 관리 기능은 관리자 키로만 열림
+  * 관리 경로와 서버 접속 규칙 보강
+  * nginx 설정 검사를 통과한 뒤에만 새 코드를 배포
 
 <!-- end of auto-generated comment: release notes by coderabbit.ai -->
 
