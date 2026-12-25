@@ -63,6 +63,7 @@ env:
   SSH_RETRY_DELAY_MILLISECONDS: 15000
   # 서버에 올리는 압축 파일 (실행별 이름)
   UPLOAD_ARCHIVE_PATH: C:/AI/suh-ai-server-upload-${{ github.run_id }}.tar.gz
+  VERIFY_SCRIPT_PATH: C:/AI/suh-ai-server-verify-${{ github.run_id }}.ps1
 
 jobs:
   prepare-and-upload:
@@ -107,10 +108,18 @@ jobs:
           SSHPASS: ${{ secrets.SERVER_PASSWORD }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
 
-      # 다시 실행해도 같은 결과 (압축은 남겨 두고 다음 단계에서 삭제)
+      - name: 검증 스크립트 업로드
+        run: .github/scripts/ssh_with_retry.sh --upload suh-ai-server/scripts/verify-and-extract.ps1 "$VERIFY_SCRIPT_PATH"
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+
+      # nginx -t 통과 뒤에만 코드가 바뀜. 다시 실행해도 같은 결과 (압축은 다음 단계에서 삭제)
       - name: 서버에서 검증 후 압축 풀기
         run: >-
-          .github/scripts/ssh_with_retry.sh "powershell -NoProfile -Command \"if ((Get-FileHash -Algorithm SHA256 '$UPLOAD_ARCHIVE_PATH').Hash -ne '$UPLOAD_ARCHIVE_SHA256') { Write-Host '[ERROR] upload checksum mismatch'; exit 1 }; tar -xzf '$UPLOAD_ARCHIVE_PATH' -C 'C:/AI'; exit \$LASTEXITCODE\""
+          .github/scripts/ssh_with_retry.sh "powershell -NoProfile -ExecutionPolicy Bypass -File \"$VERIFY_SCRIPT_PATH\" -ArchivePath \"$UPLOAD_ARCHIVE_PATH\" -Sha256 $UPLOAD_ARCHIVE_SHA256"
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
@@ -122,7 +131,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: >-
-          .github/scripts/ssh_with_retry.sh "powershell -NoProfile -Command \"Remove-Item -Force -ErrorAction SilentlyContinue '$UPLOAD_ARCHIVE_PATH'; exit 0\""
+          .github/scripts/ssh_with_retry.sh "powershell -NoProfile -Command \"Remove-Item -Force -ErrorAction SilentlyContinue '$UPLOAD_ARCHIVE_PATH','$VERIFY_SCRIPT_PATH'; exit 0\""
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}

@@ -1,6 +1,11 @@
-"""test_run_server_options.py — waitress 실행 옵션: 프록시 IP 헤더 유지 (#186)"""
+"""test_run_server_options.py — waitress 실행 옵션: 프록시 IP 헤더 유지 (#186), 내부 주소 접속 차단"""
 import ast
 import os
+from unittest import mock
+
+import pytest
+
+from util import common_util
 
 RUN_PATH = os.path.join(os.path.dirname(__file__), '..', 'run.py')
 
@@ -20,3 +25,17 @@ def test_serve_keeps_forwarded_headers_for_audit_ip():
     assert 'clear_untrusted_proxy_headers' in keywords
     assert isinstance(keywords['clear_untrusted_proxy_headers'], ast.Constant)
     assert keywords['clear_untrusted_proxy_headers'].value is False
+
+
+def test_internal_image_url_is_never_requested():
+    for url in ('http://127.0.0.1:5000/x', 'http://localhost/x', 'http://[::ffff:127.0.0.1]/x', 'http://10.0.0.1/x'):
+        with mock.patch.object(common_util.requests, 'get') as get, pytest.raises(ValueError):
+            common_util.download_image_from_url(url)
+        get.assert_not_called()
+
+
+def test_image_url_redirect_to_internal_address_is_refused():
+    redirect = mock.Mock(is_redirect=True, headers={'Location': 'http://127.0.0.1:5000/x'})
+    with mock.patch.object(common_util.requests, 'get', return_value=redirect) as get, pytest.raises(ValueError):
+        common_util.download_image_from_url('http://93.184.215.14/a.png')
+    assert get.call_count == 1
