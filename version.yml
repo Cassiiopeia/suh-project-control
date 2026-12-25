@@ -53,6 +53,9 @@ metadata:
     integrated_date: "2026-07-13"
     last_update_date: "2026-07-13"
     options:
+      # 코드 PR 에 code-consult 기록이 없으면 merge-pr 가 병합하지 않음
+      merge_gate:
+        code_consult: true
       intent: "app"   # 프로젝트 성격(app/library/both/none/manual) — 배포 질문 유도 기준
       deploy: "docker-ssh"
       publish: []
