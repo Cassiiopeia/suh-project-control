@@ -65,6 +65,11 @@ env:
   UPLOAD_ARCHIVE_PATH: C:/AI/suh-ai-server-upload-${{ github.run_id }}.tar.gz
   VERIFY_SCRIPT_PATH: C:/AI/suh-ai-server-verify-${{ github.run_id }}.ps1
 
+# main 과 deploy 푸시가 겹쳐도 같은 서버 폴더에는 한 번에 하나만 (진행 중 배포는 끊지 않음)
+concurrency:
+  group: suh-ai-server-deploy
+  cancel-in-progress: false
+
 jobs:
   prepare-and-upload:
     name: 소스 준비 및 업로드

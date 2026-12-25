@@ -11,6 +11,7 @@ import logging
 import threading
 import subprocess
 from collections import deque
+from contextlib import contextmanager
 from datetime import datetime
 
 from config.palworld_config import (
@@ -33,6 +34,8 @@ _state = {
     'finished_at': None,
 }
 _log = deque(maxlen=UPDATE_LOG_MAXLEN)
+# 진행 중인 수동 서버 제어 수 (있으면 업데이트를 시작하지 않음)
+_active_control_count = 0
 _version = {
     'local_build': None,
     'remote_build': None,
@@ -125,10 +128,29 @@ def get_state():
     return state
 
 
-def start_update(trigger, actor_ip):
-    """업데이트 시작. 이미 진행 중이면 False. 감사 기록은 여기서(트리거·행위자 포함)."""
+class UpdateInProgressError(Exception):
+    """업데이트가 파일을 바꾸는 중이라 서버 제어 불가"""
+
+
+@contextmanager
+def server_control():
+    """수동 시작·중지·재시작 구간 (업데이트와 서로 배타)"""
+    global _active_control_count
     with _lock:
         if _state['status'] == 'running':
+            raise UpdateInProgressError('업데이트가 진행 중이라 서버를 제어할 수 없습니다. 끝난 뒤 다시 시도하세요')
+        _active_control_count += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _active_control_count -= 1
+
+
+def start_update(trigger, actor_ip):
+    """업데이트 시작. 업데이트나 서버 제어가 진행 중이면 False. 감사 기록은 여기서(트리거·행위자 포함)."""
+    with _lock:
+        if _state['status'] == 'running' or _active_control_count:
             return False
         _state.update({
             'status': 'running', 'step': 'backup', 'trigger': trigger,
