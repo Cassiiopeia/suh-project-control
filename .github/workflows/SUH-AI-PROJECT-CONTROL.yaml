@@ -12,7 +12,7 @@
 # 배포 프로세스:
 # 1. prepare-and-upload Job:
 #    - 소스 코드 가져오기
-#    - Nginx 설정 파일에 API 키 주입 (secrets.OLLAMA_API_KEY_LIST)
+#    - Nginx 설정 파일에 API 키 주입 (secrets.OLLAMA_API_KEY_LIST, secrets.ADMIN_API_KEY_LIST)
 #    - suh-ai-server 폴더를 Windows 서버(C:/AI/)로 SCP 업로드
 #
 # 2. deploy-and-restart Job:
@@ -41,7 +41,8 @@
 # - SERVER_USER: Windows 서버 사용자명
 # - SERVER_PASSWORD: Windows 서버 비밀번호 (password 방식)
 # - SSH_KEY: 배포 전용 ed25519 비밀 키 (key 방식)
-# - OLLAMA_API_KEY_LIST: Nginx 인증용 API 키 리스트 (쉼표 구분)
+# - OLLAMA_API_KEY_LIST: AI 호출용 API 키 리스트 (쉼표 구분)
+# - ADMIN_API_KEY_LIST: 관리 기능 전용 API 키 리스트 (쉼표 구분, AI 키와 다른 값, 없으면 배포 실패)
 #
 # ===================================================================
 
@@ -77,26 +78,33 @@ jobs:
         run: |
           echo "[INFO] API key list injection started..."
 
-          # API 키 리스트 파싱 (쉼표 구분)
-          IFS=',' read -ra KEYS <<< "${{ secrets.OLLAMA_API_KEY_LIST }}"
+          # 쉼표 구분 키 목록 > 한 줄에 하나 (앞뒤 공백·빈 항목 제거)
+          split_keys() { tr ',' '\n' <<< "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' || true; }
+          # 키 목록 > nginx map 항목
+          to_nginx_map() { while IFS= read -r key; do printf '"%s" 1;\\n        ' "$key"; done <<< "$1"; }
 
-          # Nginx map 형식으로 변환
-          API_KEY_MAP=""
-          for key in "${KEYS[@]}"; do
-            key=$(echo "$key" | xargs)  # 앞뒤 공백 제거
-            if [ -n "$key" ]; then
-              API_KEY_MAP="${API_KEY_MAP}\"${key}\" 1;\n        "
-            fi
-          done
+          AI_KEYS=$(split_keys "${{ secrets.OLLAMA_API_KEY_LIST }}")
+          ADMIN_KEYS=$(split_keys "${{ secrets.ADMIN_API_KEY_LIST }}")
+
+          # 관리자 키 없이 배포하지 않음 (AI 키와 같은 값도 거부)
+          if [ -z "$AI_KEYS" ] || [ -z "$ADMIN_KEYS" ]; then
+            echo "::error::OLLAMA_API_KEY_LIST and ADMIN_API_KEY_LIST secrets are both required"
+            exit 1
+          fi
+          if grep -qxFf <(echo "$AI_KEYS") <<< "$ADMIN_KEYS"; then
+            echo "::error::ADMIN_API_KEY_LIST must not reuse a key from OLLAMA_API_KEY_LIST"
+            exit 1
+          fi
 
           # 플레이스홀더를 실제 키로 치환
-          sed -i "s|{{OLLAMA_API_KEY_LIST}}|${API_KEY_MAP}|g" suh-ai-server/config/nginx.conf
+          sed -i "s|{{OLLAMA_API_KEY_LIST}}|$(to_nginx_map "$AI_KEYS")|g" suh-ai-server/config/nginx.conf
+          sed -i "s|{{ADMIN_API_KEY_LIST}}|$(to_nginx_map "$ADMIN_KEYS")|g" suh-ai-server/config/nginx.conf
 
-          echo "[SUCCESS] API key injection completed (${#KEYS[@]} keys)"
+          echo "[SUCCESS] API key injection completed"
 
           # 검증 (민감 정보 마스킹)
           echo "[INFO] Configuration preview:"
-          grep -A 5 "map \$api_key_candidate \$api_key_valid" suh-ai-server/config/nginx.conf | sed 's/"[^"]*"/"****"/g' || echo "[WARN] Preview failed (may be normal)"
+          grep -A 5 "map \$api_key_candidate" suh-ai-server/config/nginx.conf | sed 's/"[^"]*"/"****"/g' || echo "[WARN] Preview failed (may be normal)"
 
       - name: Flask .env 생성 (GitHub Secret)
         run: |

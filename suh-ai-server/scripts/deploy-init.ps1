@@ -19,7 +19,8 @@ $nginxConfPath = Join-Path $TargetFolder "config\nginx.conf"
 if (Test-Path $nginxConfPath) {
     $nginxContent = Get-Content $nginxConfPath -Raw
     # Check if API keys have been injected (no placeholder remaining)
-    if ($nginxContent -notmatch '\{\{OLLAMA_API_KEY_LIST\}\}') {
+    # 관리자 키 map 없는 옛 설정은 보존하지 않음
+    if ($nginxContent -match 'admin_key_valid' -and $nginxContent -notmatch '\{\{(OLLAMA|ADMIN)_API_KEY_LIST\}\}') {
         Write-Host "[INFO] Preserving nginx.conf with injected API keys..."
         $nginxConfBackup = $nginxContent
     }
