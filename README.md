@@ -63,6 +63,10 @@ flowchart LR
 | 🧪 **Ollama 테스트** | 여러 모델에 같은 Structured Output(JSON Schema) 요청을 한 번에 보내 결과·속도 비교, 벤치마크 기록 |
 | 🔊 **TTS 관리** | 엔진 5종(CosyVoice2 · Supertonic · Qwen3-TTS · Chatterbox · Kokoro) 기동·중지, 보이스 등록, 합성 테스트 |
 | 🖥️ **Sunshine** | Moonlight 스트리밍 상태, PIN 페어링, 페어링된 기기 해제, 실행 중 세션 강제 종료 |
+| 🛰️ **관제소** | 운영 중인 서비스 상태 확인·공개 상태 페이지, 프로젝트가 보낸 [이벤트](docs/control-tower/events/README.md)를 디스코드 채널로 알림 |
+| 🧩 **GBrain · AI DB** | GBrain 서버와 팀 브레인·접속 토큰 관리, AI용 데이터베이스·계정 만들기 |
+| 🔑 **계정·키** | SSH 키 관리, Claude 로그인 코드 받기, AI 크레딧 장부 |
+| ⏻ **원격 켜기** | 등록한 컴퓨터를 Wake-on-LAN 으로 켜기 |
 | 📜 **감사로그** | 누가(IP) 언제 무엇을 했는지 PostgreSQL에 기록·필터 조회. DB가 죽어도 관리 기능은 막지 않는 fail-open |
 | 📄 **API 문서 · 로그** | Swagger UI, Flask 서버 로그 레벨 필터·검색 |
 
@@ -141,6 +145,8 @@ suh-ai-server/
 ├─ docker/       TTS 엔진별 Docker 이미지
 ├─ config/       nginx.conf (X-API-Key 인증 · 라우팅)
 └─ scripts/      배포·초기 설정 PowerShell 스크립트
+control-tower-worker/  바깥에서 서버를 확인하는 Cloudflare Worker (상태 페이지)
+clients/         관제소 이벤트를 보내는 Python·Java 클라이언트
 .github/         CI/CD 워크플로우 · 이슈/PR 템플릿
 docs/            설계 문서 · 작업 보고서 · 화면 캡처
 ```
