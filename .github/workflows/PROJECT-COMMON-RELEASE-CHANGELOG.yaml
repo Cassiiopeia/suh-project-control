@@ -358,8 +358,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref }}
 
       - name: Git 설정
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          HEAD_BRANCH="${{ github.event.pull_request.head.ref }}"
+          HEAD_BRANCH="${PR_HEAD_REF}"
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git pull origin $HEAD_BRANCH
@@ -430,8 +432,10 @@ jobs:
           python3 .github/scripts/changelog_manager.py generate-md
 
       - name: 변경사항 커밋 및 푸시
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          HEAD_BRANCH="${{ github.event.pull_request.head.ref }}"
+          HEAD_BRANCH="${PR_HEAD_REF}"
           # bump가 version.yml + 프로젝트 버전 파일도 수정하므로 전체 스테이징
           git add -A
 
