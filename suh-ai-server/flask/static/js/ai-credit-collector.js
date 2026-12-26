@@ -23,8 +23,8 @@
   const LOGIN_FAILURES = {
     mail_timeout: '로그인 메일이 오지 않았어요. 잠시 뒤 "다시 로그인"을 눌러 주세요.',
     mail_error: '메일함에 들어가지 못했어요. Claude 로그인 화면에서 이 계정의 접속 테스트를 눌러 확인해 주세요.',
-    page_blocked: 'Claude 로그인 화면이 열리지 않았어요. 잠시 뒤 다시 누르고, 계속되면 ⋯ 메뉴의 "직접 올리기"를 써 주세요.',
-    not_completed: '메일 링크를 열었지만 로그인되지 않았어요. "다시 로그인"을 한 번 더 눌러 주세요.',
+    page_blocked: '로그인 화면이 열리지 않았어요. 잠시 뒤 다시 누르고, 계속되면 ⋯ 메뉴의 "직접 올리기"를 써 주세요.',
+    not_completed: '메일로 받은 링크·코드를 넣었지만 로그인되지 않았어요. 한 번 더 눌러 보고, 휴대폰·패스키 확인을 요구하는 계정이면 ⋯ 메뉴의 "직접 올리기"를 써 주세요.',
     browser_error: '서버 브라우저가 멈췄어요. 잠시 뒤 "다시 로그인"을 눌러 주세요.',
     secret_error: '저장해 둔 앱 비밀번호를 읽지 못했어요. Claude 로그인 화면에서 이 계정을 다시 저장해 주세요.',
     read_failed: '로그인은 됐지만 잔액을 못 읽었어요. 잠시 뒤 "다시 로그인"을 눌러 주세요.',
@@ -41,6 +41,8 @@
   let collector = { providers: [], is_running: false, is_secret_configured: true, interval_hours: 0 };
   // 세션을 올리는 중인 줄
   let uploadingRow = null;
+  // 로그인 계정을 고르는 중인 줄
+  let choosingRow = null;
   let runningPollTimer = null;
 
   /* ---------- 1. 상태 ---------- */
@@ -118,20 +120,25 @@
     return isLoginNeeded && !isLoggingIn(row);
   }
 
+  function renderLoginButton(action, iconName, label) {
+    return '<button class="btn btn-primary btn-sm" data-action="' + action + '"><i data-lucide="' + iconName + '" class="size-4"></i>' + label + '</button>';
+  }
+
   // 로그인이 필요할 때만 주 버튼, 나머지는 ⋯ 메뉴
   function renderRowActions(row) {
     let primary = '';
     if (hasPrimaryButton(row)) {
-      primary = row.can_log_in
-        ? '<button class="btn btn-primary btn-sm" data-action="login"><i data-lucide="log-in" class="size-4"></i>' + (row.has_session ? '다시 로그인' : '로그인') + '</button>'
-        : '<button class="btn btn-primary btn-sm" data-action="upload"><i data-lucide="upload" class="size-4"></i>직접 올리기</button>';
+      if (!row.can_log_in) primary = renderLoginButton('upload', 'upload', '직접 올리기');
+      else primary = renderLoginButton('login', 'log-in', row.has_session ? '다시 로그인' : '로그인');
     }
     const items = [
       row.can_log_in ? '<li><button data-action="login"><i data-lucide="log-in" class="size-4"></i>다시 로그인</button></li>' : '',
+      row.can_log_in && row.can_choose_account && row.login_account_id
+        ? '<li><button data-action="choose-account"><i data-lucide="users" class="size-4"></i>다른 계정으로 로그인</button></li>' : '',
       '<li><button data-action="upload"><i data-lucide="upload" class="size-4"></i>직접 올리기(고급)</button></li>',
       row.has_session ? '<li><button class="text-error" data-action="delete-session"><i data-lucide="trash-2" class="size-4"></i>세션 삭제</button></li>' : '',
     ].join('');
-    return '<div class="inline-flex items-center gap-1">' + primary +
+    return '<div class="flex flex-wrap items-center justify-end gap-1">' + primary +
       '<details class="dropdown dropdown-end"><summary class="btn btn-ghost btn-sm btn-square" aria-label="더 보기"><i data-lucide="ellipsis" class="size-4"></i></summary>' +
       '<ul class="dropdown-content menu bg-base-100 rounded-box border border-base-300 shadow z-10 w-48 p-1 text-left">' + items + '</ul></details></div>';
   }
@@ -188,18 +195,40 @@
   async function onProviderRowClicked(event) {
     const rowAction = findRowAction(event);
     if (!rowAction) return;
-    if (rowAction.action === 'login') await logInAgain(rowAction.row);
+    if (rowAction.action === 'login') {
+      // 지난번 계정이 있으면 바로 시작, 없으면 처음 한 번 고름
+      if (rowAction.row.login_account_id) await logInAgain(rowAction.row, rowAction.row.login_account_id);
+      else openAccountModal(rowAction.row);
+    }
+    if (rowAction.action === 'choose-account') openAccountModal(rowAction.row);
     if (rowAction.action === 'upload') openSessionModal(rowAction.row);
     if (rowAction.action === 'delete-session') await deleteSession(rowAction.row);
   }
 
-  async function logInAgain(row) {
-    const response = await apiFetch(API + '/logins/' + Number(row.account_id), { method: 'POST' });
+  async function logInAgain(row, accountId) {
+    const response = await apiFetch(API + '/logins/' + Number(accountId) + '?provider=' + encodeURIComponent(row.provider), { method: 'POST' });
     if (!response.ok) showToast(page.describeError((await page.readResponseBody(response)).error), 'error');
     // 시작 직후라 첫 단계를 바로 보여 주고 상태 조회를 이어감
     else row.login = { step: 'opening' };
     renderCollector();
     scheduleRunningPoll();
+  }
+
+  function openAccountModal(row) {
+    choosingRow = row;
+    el('account-choice-list').innerHTML = collector.login_accounts.map(function (account) {
+      return '<li><button data-account-id="' + Number(account.id) + '">' + escapeHtml(account.label) + '</button></li>';
+    }).join('');
+    el('account-choice-modal').showModal();
+  }
+
+  async function onAccountChosen(event) {
+    const control = event.target.closest('[data-account-id]');
+    if (!control) return;
+    el('account-choice-modal').close();
+    // 목록을 다시 읽었을 수 있어 제공자로 지금 줄을 찾음
+    const row = collector.providers.find(function (item) { return item.provider === choosingRow.provider; });
+    if (row) await logInAgain(row, Number(control.dataset.accountId));
   }
 
   function buildSessionAddress(row) {
@@ -257,6 +286,7 @@
     el('collector-rows').addEventListener('click', onProviderRowClicked);
     el('session-cancel').addEventListener('click', function () { el('session-modal').close(); });
     el('session-form').addEventListener('submit', onSessionFormSubmitted);
+    el('account-choice-list').addEventListener('click', onAccountChosen);
     el('ledger-refresh').addEventListener('click', loadCollector);
     loadCollector();
   });

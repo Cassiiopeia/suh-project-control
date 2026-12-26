@@ -11,8 +11,8 @@ import psycopg2
 from service.audit_database_executor import execute_audit_sql
 
 STATUS_COLUMNS = ('provider, account_key, status, last_error, last_attempted_at, last_collected_at, uploaded_at, '
-                  'has_prepaid_credit')
-# 등록된 로그인 계정과 묶이지 않은 세션 (OpenAI, 계정 없이 직접 올린 것)
+                  'has_prepaid_credit, login_account_id')
+# 제공자마다 한 줄인 세션 (OpenAI, 계정 없이 직접 올린 것)
 NO_ACCOUNT_KEY = 0
 # status: 아직 시도 안 함 / 수집 성공 / 세션 만료(다시 로그인) / 그 외 실패
 STATUS_NEVER = 'never'
@@ -33,6 +33,8 @@ class CollectorSessionStatus:
     last_collected_at: Optional[datetime]
     uploaded_at: datetime
     has_prepaid_credit: Optional[bool]
+    # 메일로 로그인할 때 쓰는 계정 (계정별 제공자는 account_key 와 같음)
+    login_account_id: Optional[int] = None
 
 
 @dataclass
@@ -84,6 +86,12 @@ def mark_collection_result(provider: str, account_key: int, status: str, last_er
         'has_prepaid_credit = COALESCE(%s, has_prepaid_credit), updated_at = now() '
         f'WHERE {SESSION_KEY_CONDITION}',
         (status, last_error[:LAST_ERROR_MAX_LENGTH], status == STATUS_OK, has_prepaid_credit, provider, account_key))
+
+
+def set_login_account(provider: str, account_key: int, login_account_id: int):
+    execute_audit_sql(
+        f'UPDATE ai_credit_collector_session SET login_account_id = %s WHERE {SESSION_KEY_CONDITION}',
+        (login_account_id, provider, account_key))
 
 
 def claim_auto_login(provider: str, account_key: int) -> bool:

@@ -58,7 +58,7 @@ def _list_current_conditions():
         # 계정마다 한 번씩 알림 (계정 없는 줄은 제공자 이름 그대로)
         key = ':'.join(filter(None, ('collect', provider['provider'], str(provider.get('account_id') or ''))))
         # 스스로 다시 로그인하는 중이면 결과가 나온 뒤에 알림
-        if login_service.is_running(provider.get('account_id')):
+        if login_service.is_running(provider['provider'], provider.get('account_id')):
             continue
         yield (key, status if title else None, f'{label} 자동 수집',
                (f'[AI 크레딧] {label} {title}', '관리 화면의 자동 수집 상태를 확인해 주세요.'))
