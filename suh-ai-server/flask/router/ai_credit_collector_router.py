@@ -4,6 +4,7 @@ AI 크레딧 자동 수집 API (#237): 수집 상태, 지금 수집, 계정별 �
 """
 from flask import Blueprint, jsonify, request
 
+from config.ai_credit_collector_config import ROW_PER_ACCOUNT_PROVIDER
 from service import ai_credit_collector_service as collector_service
 from service import ai_credit_login_service as login_service
 from service import claude_login_account_service as account_service
@@ -43,7 +44,7 @@ def collector_status():
     """줄별 세션·수집 상태 + 진행 중인 로그인 단계"""
     described = collector_service.describe_collector()
     for row in described['providers']:
-        row['login'] = login_service.get_job(row['account_id']) if row['can_log_in'] else None
+        row['login'] = login_service.get_job(row['provider'], row['account_id']) if row['can_log_in'] else None
     return jsonify(described), 200
 
 
@@ -78,9 +79,10 @@ def delete_session(provider_code):
 @ai_credit_collector_bp.route('/ai-credit/collector/logins/<int:account_id>', methods=['POST'])
 @audited(AuditCategory.AI_CREDIT, AuditAction.AI_CREDIT_SESSION_LOGIN)
 def log_in_again(account_id):
-    """다시 로그인 시작 (백그라운드, 단계는 상태 조회로 확인)"""
-    is_started = login_service.start_login(account_id)
-    set_audit_detail({'account_id': account_id, 'is_started': is_started})
+    """다시 로그인 시작 (?provider=, 기본 Claude. 백그라운드, 단계는 상태 조회로 확인)"""
+    provider = request.args.get('provider', default=ROW_PER_ACCOUNT_PROVIDER)
+    is_started = login_service.start_login(provider, account_id)
+    set_audit_detail({'provider': provider, 'account_id': account_id, 'is_started': is_started})
     return jsonify({'is_started': is_started}), 202
 
 
