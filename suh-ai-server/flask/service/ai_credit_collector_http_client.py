@@ -4,12 +4,13 @@
 세션 키·쿠키는 로그에 남기지 않고, 리디렉션을 따라가지 않아 쿠키가 다른 주소로 나가지 않음
 """
 import copy
+import http.client
 import json
 import logging
 import time
 import urllib.error
 import urllib.request
-from http.cookies import CookieError, SimpleCookie
+from http.cookiejar import http2time
 from urllib.parse import urlsplit
 
 from config import ai_credit_collector_config as config
@@ -55,17 +56,31 @@ def build_cookie_header(storage_state: dict, host: str, now: float) -> str:
                      if _is_cookie_for_host(cookie, host) and not 0 < cookie.get('expires', -1) < now)
 
 
-def apply_set_cookies(storage_state: dict, host: str, set_cookie_headers: list):
-    """서버가 새로 준 값으로 기존 쿠키 갱신 (새 쿠키는 만들지 않음)"""
+def apply_set_cookies(storage_state: dict, host: str, set_cookie_headers: list, now: float):
+    """서버가 새로 준 값·만료로 기존 쿠키 갱신 (새 쿠키는 만들지 않음, 삭제용 지난 만료는 덮지 않음)"""
     for header in set_cookie_headers:
-        try:
-            parsed = SimpleCookie(header)
-        except CookieError:
+        name, value, expires = _parse_set_cookie(header, now)
+        if not value or 0 <= expires <= now:
             continue
-        for name, morsel in parsed.items():
-            for cookie in storage_state.get('cookies', []):
-                if cookie['name'] == name and morsel.value and _is_cookie_for_host(cookie, host):
-                    cookie['value'] = morsel.value
+        for cookie in storage_state.get('cookies', []):
+            if cookie['name'] == name and _is_cookie_for_host(cookie, host):
+                cookie['value'] = value
+                cookie['expires'] = expires
+
+
+def _parse_set_cookie(header: str, now: float):
+    """Set-Cookie 한 줄 > (이름, 값, 만료 시각 초. 만료가 없으면 -1), Max-Age 가 Expires 보다 우선"""
+    pair, *attribute_texts = header.split(';')
+    name, _, value = pair.partition('=')
+    attributes = {key.strip().lower(): text.strip()
+                  for key, _, text in (attribute.partition('=') for attribute in attribute_texts)}
+    max_age = attributes.get('max-age', '')
+    if max_age.lstrip('-').isdigit():
+        expires = max(now + int(max_age), 0)
+    else:
+        parsed_time = http2time(attributes.get('expires', ''))
+        expires = -1 if parsed_time is None else parsed_time
+    return name.strip(), value.strip(), expires
 
 
 def _is_cookie_for_host(cookie: dict, host: str) -> bool:
@@ -84,11 +99,11 @@ def _get_json(storage_state: dict, host: str, path: str):
     opener = urllib.request.build_opener(_NoRedirectHandler)
     try:
         with opener.open(request, timeout=config.HTTP_TIMEOUT_SECONDS) as response:
-            apply_set_cookies(storage_state, host, response.headers.get_all('Set-Cookie') or [])
+            apply_set_cookies(storage_state, host, response.headers.get_all('Set-Cookie') or [], time.time())
             return json.loads(response.read().decode('utf-8'))
     except urllib.error.HTTPError as error:
         raise HttpReadUnavailableError(f'status {error.code}') from error
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:  # 응답이 중간에 끊긴 경우 포함
         raise HttpReadUnavailableError(type(error).__name__) from error
 
 

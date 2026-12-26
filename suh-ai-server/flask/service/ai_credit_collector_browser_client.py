@@ -24,6 +24,7 @@ ANTHROPIC_ORGANIZATIONS_PATH = '/api/organizations'
 ANTHROPIC_PREPAID_CREDITS_PATH = '/api/organizations/{organization_id}/prepaid/credits'
 # 선불 크레딧을 쓰는 조직의 billing_type (구독 조직 stripe_subscription 은 크레딧 조회 403)
 ANTHROPIC_PREPAID_BILLING_TYPE = 'prepaid'
+ANTHROPIC_KNOWN_BILLING_TYPES = (ANTHROPIC_PREPAID_BILLING_TYPE, 'stripe_subscription')
 ANTHROPIC_MINOR_UNITS_PER_UNIT = 100
 OPENAI_BILLING_URL = 'https://platform.openai.com/settings/organization/billing/overview'
 # 재진입 때 화면이 받는 로그인 응답: user.session.sensitive_id(세션 키) + user.orgs.data(조직 목록)
@@ -85,9 +86,14 @@ class SharedBrowser:
         self._playwright = None
         self._browser = None
         self._user_agent = None
+        self._has_restarted = False
 
     def new_context(self, storage_state: dict):
         """이 세션 전용 컨텍스트 (큰 자원·분석 요청 차단, 서비스 워커가 차단을 우회하지 않게 막음)"""
+        # 앞 제공자에서 브라우저가 죽었으면 1번만 새로 띄움
+        if self._browser is not None and not self._browser.is_connected() and not self._has_restarted:
+            self._has_restarted = True
+            self.close()
         if self._browser is None:
             self._start()
         context = self._browser.new_context(storage_state=storage_state, user_agent=self._user_agent,
@@ -98,19 +104,26 @@ class SharedBrowser:
     def _start(self):
         from playwright.sync_api import sync_playwright
 
-        self._playwright = sync_playwright().start()
-        self._browser = self._playwright.chromium.launch(headless=True, channel=NEW_HEADLESS_CHANNEL,
-                                                         args=BROWSER_LAUNCH_ARGS)
-        self._user_agent = to_regular_chrome_user_agent(self._browser.new_page().evaluate('navigator.userAgent'))
+        try:
+            self._playwright = sync_playwright().start()
+            self._browser = self._playwright.chromium.launch(headless=True, channel=NEW_HEADLESS_CHANNEL,
+                                                             args=BROWSER_LAUNCH_ARGS)
+            self._user_agent = to_regular_chrome_user_agent(self._browser.new_page().evaluate('navigator.userAgent'))
+        except Exception:
+            self.close()
+            raise
 
     def close(self):
-        try:
-            if self._browser is not None:
-                self._browser.close()
-            if self._playwright is not None:
-                self._playwright.stop()
-        finally:
-            self._browser = self._playwright = None
+        """브라우저 > 드라이버 순으로 닫음, 하나가 실패해도 나머지는 닫고 예외를 올리지 않음"""
+        browser, playwright = self._browser, self._playwright
+        self._browser = self._playwright = None
+        for close in (browser.close if browser else None, playwright.stop if playwright else None):
+            if close is None:
+                continue
+            try:
+                close()
+            except Exception as error:  # 닫기 실패가 수집 잠금 해제를 막지 않게
+                logger.warning('[ai credit collect] browser close failed : %s', type(error).__name__)
 
 
 def is_needed_request(address: str, resource_type: str) -> bool:
@@ -167,9 +180,17 @@ def read_anthropic_balances(page) -> list:
 
 
 def select_anthropic_prepaid_organizations(organizations: list) -> list:
-    """조직 목록 > 선불 크레딧 조직만"""
-    return [organization for organization in organizations
-            if isinstance(organization, dict) and organization.get('billing_type') == ANTHROPIC_PREPAID_BILLING_TYPE]
+    """조직 목록 > 선불 크레딧 조직만 (선불이 없는데 모르는 billing_type 이 있으면 실패)"""
+    records = [organization for organization in organizations if isinstance(organization, dict)]
+    prepaid = [organization for organization in records
+               if organization.get('billing_type') == ANTHROPIC_PREPAID_BILLING_TYPE]
+    unknown_types = sorted({str(organization.get('billing_type')) for organization in records
+                            if organization.get('billing_type') not in ANTHROPIC_KNOWN_BILLING_TYPES})
+    # '크레딧 없음'으로 잘못 보이지 않게
+    if not prepaid and unknown_types:
+        logger.warning('[ai credit collect] anthropic unknown billing type : %s', ','.join(unknown_types))
+        raise CollectorBrowserError('anthropic billing type unknown')
+    return prepaid
 
 
 def to_anthropic_balance(organization: dict, credits: dict) -> CollectedBalance:
