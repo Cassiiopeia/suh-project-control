@@ -29,16 +29,17 @@
         <span class="flex items-center gap-2"><i data-lucide="bot" class="size-5 text-primary"></i>자동 수집</span>
         <button id="collector-run" class="btn btn-primary btn-sm"><i data-lucide="play" class="size-4"></i><span id="collector-run-label">지금 수집</span></button>
       </h2>
-      <p class="text-xs opacity-70">서버가 올려 둔 로그인 세션으로 결제 화면에 들어가 <span id="collector-interval">-</span>시간마다 남은 크레딧을 읽어 옵니다.
-        세션이 만료되면 "다시 로그인 필요"로 바뀌고, 로그인된 브라우저의 세션을 다시 올리면 됩니다. Google AI Studio는 직접 기록합니다.</p>
+      <p class="text-xs opacity-70">서버가 <span id="collector-interval">-</span>시간마다 결제 화면에서 남은 크레딧을 읽어 옵니다.
+        로그인이 풀리면 "다시 로그인"을 눌러 주세요. Google AI Studio는 직접 기록합니다.</p>
       <div id="collector-secret-warning" class="alert alert-warning text-sm" hidden>
         <i data-lucide="alert-triangle" class="size-5"></i>
         <span>서버에 세션 암호화 비밀 문구가 없습니다. <span class="font-mono">flask/.env</span> 에
           <span class="font-mono">AI_CREDIT_SESSION_SECRET</span> 를 추가하세요. [secret_not_configured]</span>
       </div>
-      <div class="overflow-x-auto">
+      <!-- 가로 넘침 영역을 두지 않음: ⋯ 메뉴가 잘림 -->
+      <div>
         <table class="table table-sm">
-          <thead class="max-sm:hidden"><tr><th>서비스</th><th>상태</th><th>마지막 수집</th><th>세션 올린 시각</th><th></th></tr></thead>
+          <thead class="max-sm:hidden"><tr><th>서비스</th><th>상태</th><th>마지막 수집</th><th>로그인한 날</th><th></th></tr></thead>
           <tbody id="collector-rows"><tr><td colspan="5" class="opacity-60">불러오는 중</td></tr></tbody>
         </table>
       </div>
@@ -82,7 +83,7 @@
       <p class="text-xs opacity-70">남은 금액이 경고 기준 이하가 되면 카드에 "낮은 잔액"으로 표시합니다. 통화는 추가한 뒤에는 바꿀 수 없습니다.</p>
       <label class="floating-label w-full"><span>메모</span>
         <input id="account-memo" class="input w-full" placeholder="메모 (예: 자동 충전 켜 둠)" maxlength="500"></label>
-      <p id="account-form-error" class="text-sm text-error" hidden></p>
+      <p id="account-form-error" class="text-sm text-error-readable" hidden></p>
     </div>
     <div class="modal-action">
       <button type="button" id="account-cancel" class="btn btn-ghost">취소</button>
@@ -109,7 +110,7 @@
       <label class="floating-label w-full"><span>메모</span>
         <input id="balance-memo" class="input w-full" placeholder="메모 (예: 20달러 충전)" maxlength="200"></label>
       <p class="text-xs opacity-70">값이 그대로여도 저장하면 확인한 시각이 지금으로 바뀝니다.</p>
-      <p id="balance-form-error" class="text-sm text-error" hidden></p>
+      <p id="balance-form-error" class="text-sm text-error-readable" hidden></p>
     </div>
     <div class="modal-action">
       <button type="button" id="balance-cancel" class="btn btn-ghost">취소</button>
@@ -129,7 +130,7 @@
       <p class="text-xs opacity-70">로그인된 브라우저에서 내보낸 세션 JSON(Playwright storage state)을 붙여 넣으세요.
         이 서비스 도메인의 쿠키만 골라 암호화해서 저장하고, 다시 보여 주지 않습니다.</p>
       <textarea id="session-storage-state" class="textarea w-full font-mono text-xs h-40" placeholder='{"cookies": [...], "origins": []}' required></textarea>
-      <p id="session-form-error" class="text-sm text-error" hidden></p>
+      <p id="session-form-error" class="text-sm text-error-readable" hidden></p>
     </div>
     <div class="modal-action">
       <button type="button" id="session-cancel" class="btn btn-ghost">취소</button>

@@ -8,6 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from config import ai_credit_config as config
 from service import ai_credit_repository as repository
+from service import claude_login_account_repository as login_account_repository
 
 DISPLAY_NAME_MAX_LENGTH = 100
 BILLING_PAGE_URL_MAX_LENGTH = 500
@@ -44,13 +45,22 @@ def current_time() -> datetime:
 def describe_ledger() -> dict:
     """항목 목록 + 통화별 합계 + 화면 선택지(제공자·통화·오래됨 기준)"""
     accounts = repository.list_accounts()
+    login_labels = _find_login_labels()
     return {
-        'accounts': [to_account_response(account) for account in accounts],
+        'accounts': [to_account_response(account, login_labels) for account in accounts],
         'totals': _summarize_totals_by_currency(accounts),
         'providers': [dict(provider) for provider in config.PROVIDERS],
         'currency_codes': list(config.CURRENCY_CODES),
         'stale_after_days': config.STALE_AFTER_DAYS,
     }
+
+
+def _find_login_labels() -> dict:
+    """로그인 계정 id > 이름 (계정 저장소를 못 읽으면 이름 없이 표시)"""
+    try:
+        return {account.id: account.display_name for account in login_account_repository.list_accounts()}
+    except login_account_repository.AccountStoreUnavailableError:
+        return {}
 
 
 def create_account(body: dict) -> dict:
@@ -98,7 +108,8 @@ def record_balance(account_id: int, remaining_amount, memo) -> dict:
 
 
 def record_collected_balance(provider: str, external_account_id: str, account_name: str,
-                             remaining_amount: Decimal, currency_code: str, can_create_account: bool):
+                             remaining_amount: Decimal, currency_code: str, can_create_account: bool,
+                             login_account_id: int = 0):
     """자동 수집 1건 반영: 연결 항목 찾기·연결·추가 > 금액이 바뀌면 이력 추가, 같으면 확인 시각만
     연결 항목이 없고 can_create_account 가 False 면 건너뜀 (None)"""
     amount = remaining_amount.quantize(AMOUNT_UNIT, rounding=ROUND_HALF_UP)
@@ -106,6 +117,8 @@ def record_collected_balance(provider: str, external_account_id: str, account_na
                                          can_create_account)
     if account is None:
         return None
+    if login_account_id:
+        repository.set_login_account(account.id, login_account_id)
     if account.remaining_amount is not None and account.remaining_amount == amount:
         repository.touch_balance_checked(account.id)
     else:
@@ -148,7 +161,7 @@ def list_balance_history(account_id: int) -> list:
             for balance_record in repository.list_balance_history(account_id, config.BALANCE_HISTORY_LIMIT)]
 
 
-def to_account_response(account) -> dict:
+def to_account_response(account, login_labels: dict = None) -> dict:
     """항목 > API 응답 (판정 2개 포함)"""
     provider = config.find_provider(account.provider)
     return {
@@ -164,6 +177,7 @@ def to_account_response(account) -> dict:
         'is_stale': _is_stale(account),
         # 자동 수집 대상 조직과 연결된 항목
         'is_auto_collected': account.external_account_id is not None,
+        'login_account_label': (login_labels or {}).get(account.login_account_id, ''),
     }
 
 

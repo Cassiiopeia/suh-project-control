@@ -19,6 +19,8 @@ LOGIN_MAIL_SENDER_DOMAINS = ("anthropic.com", "claude.com")
 # 매직링크: magic-link 뒤 경로·쿼리 형태 무관 + #토큰 필수 (#144, #190)
 # 예: magic-link#토큰 / magic-link?client=...#토큰 / magic-link/android#토큰
 MAGIC_LINK_PATTERN = re.compile(r'href=["\'](https://claude\.ai/magic-link[^"\'#\s]*#[^"\'\s]+)["\']')
+# Claude Console(platform.claude.com) 로그인 메일의 링크 (2026-12-27 실제 메일로 확인)
+CONSOLE_MAGIC_LINK_PATTERN = re.compile(r'href=["\'](https://platform\.claude\.com/magic-link[^"\'#\s]*#[^"\'\s]+)["\']')
 # 인식 실패 로그용 claude.ai 링크 (토큰 제외 경로만)
 CLAUDE_LINK_PATH_PATTERN = re.compile(r'href=["\']https://claude\.ai(/[^"\'#?\s]*)')
 # 최신 메일부터 확인할 개수 (claude.com 마케팅 메일 섞임 대비)
@@ -41,9 +43,9 @@ class MagicLinkMail:
     magic_link: str
 
 
-def extract_magic_link(html: str):
+def extract_magic_link(html: str, link_pattern=MAGIC_LINK_PATTERN):
     """메일 HTML > 매직링크 원문 (추적 링크 제외, 없으면 None)"""
-    found = MAGIC_LINK_PATTERN.search(html or "")
+    found = link_pattern.search(html or "")
     # href 속성값의 HTML 엔티티(&amp; 등) > 실제 주소
     return html_entities.unescape(found.group(1)) if found else None
 
@@ -73,7 +75,8 @@ def verify_login(address, app_password, imap_factory=imaplib.IMAP4_SSL):
 
 
 def find_new_magic_link_mail(address, app_password, accept_after: datetime,
-                             processed_message_ids: set, imap_factory=imaplib.IMAP4_SSL):
+                             processed_message_ids: set, imap_factory=imaplib.IMAP4_SSL,
+                             link_pattern=MAGIC_LINK_PATTERN):
     """accept_after 이후 수신 + 미처리 메일 중 최신 1건 (없으면 None)"""
     try:
         mailbox = imap_factory(GMAIL_IMAP_HOST, timeout=IMAP_TIMEOUT_SECONDS)
@@ -92,7 +95,7 @@ def find_new_magic_link_mail(address, app_password, accept_after: datetime,
             received_at = email.utils.parsedate_to_datetime(message["Date"])
             if message_id in processed_message_ids or received_at < accept_after:
                 continue
-            mail = _to_magic_link_mail(message, message_id, received_at)
+            mail = _to_magic_link_mail(message, message_id, received_at, link_pattern)
             if mail is not None:
                 return mail
         return None
@@ -113,12 +116,12 @@ def _build_sender_criteria():
     return ["OR"] * (len(LOGIN_MAIL_SENDER_DOMAINS) - 1) + criteria
 
 
-def _to_magic_link_mail(message, message_id, received_at):
+def _to_magic_link_mail(message, message_id, received_at, link_pattern):
     """메일 > MagicLinkMail (매직링크 없으면 링크 경로 로그 후 None)"""
     html_bodies = [part.get_payload(decode=True).decode(errors="ignore")
                    for part in message.walk() if part.get_content_type() == "text/html"]
     for html_body in html_bodies:
-        magic_link = extract_magic_link(html_body)
+        magic_link = extract_magic_link(html_body, link_pattern)
         if magic_link:
             return MagicLinkMail(message_id, received_at, magic_link)
     # 링크 형식 변경 감지 (메일 1건당 1회 기록, 5초 폴링 반복 방지)
