@@ -7,6 +7,7 @@ import re
 import time
 from dataclasses import dataclass
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from config import ai_credit_collector_config as config
 from service.claude_login_browser_client import BROWSER_LAUNCH_ARGS, to_regular_chrome_user_agent
@@ -27,6 +28,20 @@ ANTHROPIC_MINOR_UNITS_PER_UNIT = 100
 OPENAI_BILLING_URL = 'https://platform.openai.com/settings/organization/billing/overview'
 # 재진입 때 화면이 받는 로그인 응답: user.session.sensitive_id(세션 키) + user.orgs.data(조직 목록)
 OPENAI_LOGIN_RESPONSE_MARKER = '/v1/dashboard/onboarding/login'
+# Google AI Studio 결제 화면: 잔액은 결제 위젯 iframe 안에 늦게 뜸 (2026-12-27 실측)
+GOOGLE_BILLING_URL = 'https://aistudio.google.com/billing'
+GOOGLE_LOGIN_HOST = 'accounts.google.com'
+GOOGLE_PAYMENTS_FRAME_NAME = 'payments-widget-containerIframe'
+# '크레딧 잔액' 바로 뒤의 원화 금액 (위의 'GCP 크레딧 잔액'은 다른 값이라 줄바꿈 앞뒤로 구분)
+GOOGLE_CREDIT_BALANCE_PATTERN = re.compile(r'(?<!GCP )(?:크레딧 잔액|Credit balance)\s*₩\s*([\d,]+)')
+GOOGLE_BILLING_ACCOUNT_ID_PATTERN = re.compile(r'ID:\s*([0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6})')
+GOOGLE_CURRENCY_CODE = 'KRW'
+GOOGLE_WIDGET_WAIT_SECONDS = 60
+# 결제 화면 읽기에 필요한 곳만 열림: 메일·드라이브·계정 설정 등 다른 Google 서비스 요청은 모두 끊음
+GOOGLE_ALLOWED_HOSTS = ('aistudio.google.com', 'payments.google.com', 'alkalimakersuite-pa.clients6.google.com',
+                        'accounts.google.com', 'apis.google.com', 'www.gstatic.com', 'ssl.gstatic.com')
+# 잔액 읽기에 필요 없는 큰 자원
+GOOGLE_BLOCKED_RESOURCE_TYPES = ('image', 'font', 'media')
 # 조직별 크레딧 요약: {"total_available": 12.34, "total_granted": 50.0}
 OPENAI_CREDIT_GRANTS_URL = 'https://api.openai.com/v1/dashboard/billing/credit_grants'
 OPENAI_CURRENCY_CODE = 'USD'
@@ -74,8 +89,9 @@ def collect_balances(provider_code: str, storage_state: dict):
                                                  args=BROWSER_LAUNCH_ARGS)
             try:
                 user_agent = to_regular_chrome_user_agent(browser.new_page().evaluate('navigator.userAgent'))
+                # 요청 차단(route)이 서비스 워커에 우회되지 않게 워커를 막음
                 context = browser.new_context(storage_state=storage_state, user_agent=user_agent,
-                                              locale=BROWSER_LOCALE)
+                                              locale=BROWSER_LOCALE, service_workers='block')
                 balances = read_balances(context.new_page())
                 return balances, context.storage_state()
             finally:
@@ -188,6 +204,55 @@ def to_openai_balance(organization: dict, credit_grants: dict) -> CollectedBalan
                             OPENAI_CURRENCY_CODE, has_credit_history)
 
 
+def read_google_balances(page) -> list:
+    """결제 화면 열기 > 결제 위젯의 '크레딧 잔액' 원화 금액 (못 읽거나 원화가 아니면 실패)"""
+    page.context.route('**/*', _allow_only_billing_requests)
+    page.goto(GOOGLE_BILLING_URL, timeout=config.PAGE_GOTO_TIMEOUT_MILLISECONDS, wait_until='domcontentloaded')
+    deadline = time.monotonic() + GOOGLE_WIDGET_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if urlsplit(page.url).hostname == GOOGLE_LOGIN_HOST:
+            raise CollectorLoginRequiredError('google session expired')
+        frame = page.frame(name=GOOGLE_PAYMENTS_FRAME_NAME)
+        remaining_amount = parse_google_credit_balance(_read_body_text(frame))
+        if remaining_amount is not None:
+            account_id = GOOGLE_BILLING_ACCOUNT_ID_PATTERN.search(_read_body_text(page.main_frame))
+            if account_id is None:
+                raise CollectorBrowserError('google billing account id not found')
+            return [CollectedBalance(account_id.group(1), 'Google AI Studio', remaining_amount,
+                                     GOOGLE_CURRENCY_CODE, True)]
+        page.wait_for_timeout(LOGIN_POLL_SECONDS * 1000)
+    raise CollectorBrowserError('google credit balance not found')
+
+
+def is_allowed_google_request(address: str, resource_type: str) -> bool:
+    return urlsplit(address).hostname in GOOGLE_ALLOWED_HOSTS and resource_type not in GOOGLE_BLOCKED_RESOURCE_TYPES
+
+
+def _allow_only_billing_requests(route):
+    if is_allowed_google_request(route.request.url, route.request.resource_type):
+        route.continue_()
+    else:
+        route.abort()
+
+
+def parse_google_credit_balance(widget_text: str):
+    """위젯 글 > 원화 잔액 (없으면 None)"""
+    found = GOOGLE_CREDIT_BALANCE_PATTERN.search(widget_text)
+    return Decimal(found.group(1).replace(',', '')) if found else None
+
+
+def _read_body_text(frame) -> str:
+    """프레임 글 (아직 없거나 다시 그려지는 중이면 빈 글)"""
+    from playwright.sync_api import Error as PlaywrightError
+
+    if frame is None:
+        return ''
+    try:
+        return frame.inner_text('body', timeout=LOGIN_POLL_SECONDS * 1000)
+    except PlaywrightError:
+        return ''
+
+
 def _fetch_json(page, url: str, headers: dict = None) -> dict:
     return page.evaluate(FETCH_JSON_SCRIPT, [url, headers])
 
@@ -196,4 +261,5 @@ def _fetch_json(page, url: str, headers: dict = None) -> dict:
 BALANCE_READERS = {
     'anthropic': read_anthropic_balances,
     'openai': read_openai_balances,
+    'google_ai_studio': read_google_balances,
 }

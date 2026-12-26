@@ -15,6 +15,7 @@
     failed: { label: '수집 실패', badgeClass: 'badge-error', icon: 'triangle-alert' },
   };
   const NO_SESSION_BADGE = { label: '로그인 필요', badgeClass: 'badge-warning', icon: 'log-in' };
+  const GOOGLE_LOGIN_BADGE = { label: '구글 로그인 필요', badgeClass: 'badge-warning', icon: 'log-in' };
   // 선불 크레딧 조직이 없는 계정 (구독만)
   const NO_CREDIT_BADGE = { label: '크레딧 없음', badgeClass: 'badge-ghost', icon: 'circle-off' };
   // 로그인 단계 코드 > 화면 문구 (순서대로)
@@ -91,7 +92,13 @@
   function selectBadge(row) {
     if (!row.has_session) return NO_SESSION_BADGE;
     if (row.status === 'ok' && row.has_prepaid_credit === false) return NO_CREDIT_BADGE;
+    if (row.status === 'login_required' && hasLoginGuide(row)) return GOOGLE_LOGIN_BADGE;
     return STATUS_BADGES[row.status] || STATUS_BADGES.never;
+  }
+
+  // 서버가 스스로 로그인하지 않는 줄은 다시 로그인하는 법을 안내
+  function hasLoginGuide(row) {
+    return row.provider === 'google_ai_studio';
   }
 
   function renderStatus(row) {
@@ -112,6 +119,9 @@
     if (row.has_session && row.status === 'failed') {
       return '<div class="text-xs opacity-60 mt-1">결제 화면을 읽지 못했어요. "지금 수집"을 눌러 주세요. [' + escapeHtml(row.last_error) + ']</div>';
     }
+    if (row.login_loss_count > 0 && hasLoginGuide(row)) {
+      return '<div class="text-xs opacity-60 mt-1">최근 7일 동안 로그인이 ' + Number(row.login_loss_count) + '번 풀렸어요.</div>';
+    }
     return '';
   }
 
@@ -128,7 +138,8 @@
   function renderRowActions(row) {
     let primary = '';
     if (hasPrimaryButton(row)) {
-      if (!row.can_log_in) primary = renderLoginButton('upload', 'upload', '직접 올리기');
+      if (hasLoginGuide(row)) primary = renderLoginButton('login-guide', 'circle-help', '다시 로그인하는 법');
+      else if (!row.can_log_in) primary = renderLoginButton('upload', 'upload', '직접 올리기');
       else primary = renderLoginButton('login', 'log-in', row.has_session ? '다시 로그인' : '로그인');
     }
     const items = [
@@ -201,6 +212,7 @@
       else openAccountModal(rowAction.row);
     }
     if (rowAction.action === 'choose-account') openAccountModal(rowAction.row);
+    if (rowAction.action === 'login-guide') el('google-login-guide').showModal();
     if (rowAction.action === 'upload') openSessionModal(rowAction.row);
     if (rowAction.action === 'delete-session') await deleteSession(rowAction.row);
   }
