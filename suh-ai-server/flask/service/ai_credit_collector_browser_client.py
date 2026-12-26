@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from urllib.parse import urlsplit
 
+import psutil
+
 from config import ai_credit_collector_config as config
 from service.claude_login_browser_client import BROWSER_LAUNCH_ARGS, to_regular_chrome_user_agent
 
@@ -49,6 +51,8 @@ OPENAI_CURRENCY_CODE = 'USD'
 # 로그인 화면의 "기억된 계정" 버튼: 이름에 이메일이 들어 있음 (다른 버튼은 Continue with ...)
 OPENAI_REMEMBERED_ACCOUNT_NAME_PATTERN = re.compile('@')
 LOGIN_POLL_SECONDS = 1
+# 하위 프로세스 이름에 이 글자가 있으면 브라우저 (chrome.exe, chrome-headless-shell, Chromium)
+BROWSER_PROCESS_NAME_MARKERS = ('chrome', 'chromium', 'headless_shell')
 HTTP_OK = 200
 HTTP_LOGIN_REQUIRED_STATUSES = (401, 403)
 # 페이지 안에서 JSON 조회 > {status, body} (본문이 JSON 이 아니면 body null)
@@ -124,6 +128,18 @@ class SharedBrowser:
                 close()
             except Exception as error:  # 닫기 실패가 수집 잠금 해제를 막지 않게
                 logger.warning('[ai credit collect] browser close failed : %s', type(error).__name__)
+
+
+def count_browser_child_processes() -> int:
+    """이 앱이 띄운 하위 프로세스 중 브라우저 수 (다른 프로그램의 Chrome 은 자식이 아니라 세지 않음)"""
+    count = 0
+    for process in psutil.Process().children(recursive=True):
+        try:
+            is_browser = any(marker in process.name().lower() for marker in BROWSER_PROCESS_NAME_MARKERS)
+            count += 1 if is_browser and process.status() != psutil.STATUS_ZOMBIE else 0
+        except psutil.Error:  # 세는 사이에 끝난 프로세스
+            continue
+    return count
 
 
 def is_needed_request(address: str, resource_type: str) -> bool:
