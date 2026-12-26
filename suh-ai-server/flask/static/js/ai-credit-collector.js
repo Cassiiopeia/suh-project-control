@@ -41,6 +41,8 @@
   let collector = { providers: [], is_running: false, is_secret_configured: true, interval_hours: 0 };
   // 세션을 올리는 중인 줄
   let uploadingRow = null;
+  // 로그인 계정을 고르는 중인 줄
+  let choosingRow = null;
   let runningPollTimer = null;
 
   /* ---------- 1. 상태 ---------- */
@@ -118,9 +120,8 @@
     return isLoginNeeded && !isLoggingIn(row);
   }
 
-  function renderLoginButton(action, iconName, labelHtml, accountId) {
-    return '<button class="btn btn-primary btn-sm" data-action="' + action + '"' +
-      (accountId ? ' data-account-id="' + Number(accountId) + '"' : '') + '><i data-lucide="' + iconName + '" class="size-4"></i>' + labelHtml + '</button>';
+  function renderLoginButton(action, iconName, label) {
+    return '<button class="btn btn-primary btn-sm" data-action="' + action + '"><i data-lucide="' + iconName + '" class="size-4"></i>' + label + '</button>';
   }
 
   // 로그인이 필요할 때만 주 버튼, 나머지는 ⋯ 메뉴
@@ -128,14 +129,12 @@
     let primary = '';
     if (hasPrimaryButton(row)) {
       if (!row.can_log_in) primary = renderLoginButton('upload', 'upload', '직접 올리기');
-      else if (row.login_account_id) primary = renderLoginButton('login', 'log-in', row.has_session ? '다시 로그인' : '로그인');
-      // 로그인 계정을 아직 모르는 줄: 처음 한 번만 고름
-      else primary = collector.login_accounts.map(function (account) {
-        return renderLoginButton('login', 'log-in', escapeHtml(account.label) + '(으)로 로그인', account.id);
-      }).join('');
+      else primary = renderLoginButton('login', 'log-in', row.has_session ? '다시 로그인' : '로그인');
     }
     const items = [
-      row.can_log_in && row.login_account_id ? '<li><button data-action="login"><i data-lucide="log-in" class="size-4"></i>다시 로그인</button></li>' : '',
+      row.can_log_in ? '<li><button data-action="login"><i data-lucide="log-in" class="size-4"></i>다시 로그인</button></li>' : '',
+      row.can_log_in && row.can_choose_account && row.login_account_id
+        ? '<li><button data-action="choose-account"><i data-lucide="users" class="size-4"></i>다른 계정으로 로그인</button></li>' : '',
       '<li><button data-action="upload"><i data-lucide="upload" class="size-4"></i>직접 올리기(고급)</button></li>',
       row.has_session ? '<li><button class="text-error" data-action="delete-session"><i data-lucide="trash-2" class="size-4"></i>세션 삭제</button></li>' : '',
     ].join('');
@@ -190,13 +189,18 @@
     const control = event.target.closest('[data-action]');
     const tableRow = control && control.closest('[data-row-index]');
     const row = tableRow && collector.providers[Number(tableRow.dataset.rowIndex)];
-    return row ? { action: control.dataset.action, row: row, accountId: Number(control.dataset.accountId) || row.login_account_id } : null;
+    return row ? { action: control.dataset.action, row: row } : null;
   }
 
   async function onProviderRowClicked(event) {
     const rowAction = findRowAction(event);
     if (!rowAction) return;
-    if (rowAction.action === 'login') await logInAgain(rowAction.row, rowAction.accountId);
+    if (rowAction.action === 'login') {
+      // 지난번 계정이 있으면 바로 시작, 없으면 처음 한 번 고름
+      if (rowAction.row.login_account_id) await logInAgain(rowAction.row, rowAction.row.login_account_id);
+      else openAccountModal(rowAction.row);
+    }
+    if (rowAction.action === 'choose-account') openAccountModal(rowAction.row);
     if (rowAction.action === 'upload') openSessionModal(rowAction.row);
     if (rowAction.action === 'delete-session') await deleteSession(rowAction.row);
   }
@@ -208,6 +212,23 @@
     else row.login = { step: 'opening' };
     renderCollector();
     scheduleRunningPoll();
+  }
+
+  function openAccountModal(row) {
+    choosingRow = row;
+    el('account-choice-list').innerHTML = collector.login_accounts.map(function (account) {
+      return '<li><button data-account-id="' + Number(account.id) + '">' + escapeHtml(account.label) + '</button></li>';
+    }).join('');
+    el('account-choice-modal').showModal();
+  }
+
+  async function onAccountChosen(event) {
+    const control = event.target.closest('[data-account-id]');
+    if (!control) return;
+    el('account-choice-modal').close();
+    // 목록을 다시 읽었을 수 있어 제공자로 지금 줄을 찾음
+    const row = collector.providers.find(function (item) { return item.provider === choosingRow.provider; });
+    if (row) await logInAgain(row, Number(control.dataset.accountId));
   }
 
   function buildSessionAddress(row) {
@@ -265,6 +286,7 @@
     el('collector-rows').addEventListener('click', onProviderRowClicked);
     el('session-cancel').addEventListener('click', function () { el('session-modal').close(); });
     el('session-form').addEventListener('submit', onSessionFormSubmitted);
+    el('account-choice-list').addEventListener('click', onAccountChosen);
     el('ledger-refresh').addEventListener('click', loadCollector);
     loadCollector();
   });
