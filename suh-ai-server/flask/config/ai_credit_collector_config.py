@@ -17,10 +17,22 @@ COLLECTOR_COOKIE_DOMAINS = {
 COLLECTOR_COOKIE_NAMES = {
     'google_ai_studio': ('SID', 'SAPISID', '__Secure-1PSID', '__Secure-1PSIDTS'),
 }
-# 자동 수집 간격 (6시간)
-COLLECT_INTERVAL_SECONDS = 6 * 60 * 60
-# 더 드물게 읽는 제공자의 주기 (google: 하루 1번, 로그인이 자주 풀리지 않게)
-PROVIDER_COLLECT_INTERVAL_SECONDS = {'google_ai_studio': 24 * 60 * 60}
+# 때가 된 세션이 있는지 점검하는 간격 (6시간)
+COLLECT_CHECK_INTERVAL_SECONDS = 6 * 60 * 60
+# 평소 수집 간격 (하루 1번)
+COLLECT_INTERVAL_SECONDS = 24 * 60 * 60
+# 잔액이 경고 기준의 몇 배 아래인 제공자는 더 자주 읽음
+LOW_BALANCE_COLLECT_INTERVAL_SECONDS = 6 * 60 * 60
+LOW_BALANCE_WATCH_MULTIPLIER = 2
+# 잔액과 상관없이 하루 1번만 읽는 제공자 (google: 자주 읽으면 로그인이 풀리기 쉬움)
+DAILY_ONLY_PROVIDERS = ('google_ai_studio',)
+# 브라우저 없이 읽을 때의 요청 이름·제한 시간
+HTTP_USER_AGENT = 'suh-ai-credit-collector/1.0'
+HTTP_TIMEOUT_SECONDS = 30
+# 브라우저 수집에서 받지 않는 자원 (잔액 읽기에 필요 없음)
+BLOCKED_RESOURCE_TYPES = ('image', 'font', 'media')
+BLOCKED_HOST_SUFFIXES = ('google-analytics.com', 'googletagmanager.com', 'segment.io', 'segment.com',
+                         'datadoghq.com', 'sentry.io', 'statsigapi.net', 'intercom.io')
 # 0원으로 읽혔는데 직전 잔액이 이 값 이상이면 잘못 읽은 것으로 봄 (장부 통화 기준)
 SUSPICIOUS_ZERO_PREVIOUS_AMOUNTS = {'google_ai_studio': 5000}
 # 최근 며칠 동안 로그인이 이 횟수를 넘게 풀리면 알림
