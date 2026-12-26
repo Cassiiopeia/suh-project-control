@@ -37,7 +37,7 @@
           <i data-lucide="sun" class="swap-on size-5"></i>
           <i data-lucide="moon" class="swap-off size-5"></i>
         </label>
-        <button class="btn btn-ghost btn-circle" onclick="resetApiKey()" title="API Key 변경">
+        <button class="btn btn-ghost btn-circle" onclick="openApiKeyModal()" title="관리자 키 바꾸기">
           <i data-lucide="key-round" class="size-5"></i>
         </button>
       </div>
@@ -149,22 +149,33 @@
   </div>
 </div>
 
-<dialog id="api-key-modal" class="modal">
+<dialog id="api-key-modal" class="modal modal-top sm:modal-middle"
+        data-check-url="{{ root }}/key-check" data-health-url="{{ root }}/health">
   <div class="modal-box">
     <h3 class="font-bold text-lg flex items-center gap-2">
-      <i data-lucide="key-round" class="size-5"></i>API Key 입력
+      <i data-lucide="key-round" class="size-5"></i>관리자 키 입력
     </h3>
-    <p class="py-2 text-sm">nginx 인증용 X-API-Key를 입력하세요. 브라우저에 저장됩니다.</p>
-    <input id="api-key-input" type="password" class="input input-bordered w-full" placeholder="API Key">
-    <div class="modal-action">
-      <button class="btn btn-primary" onclick="saveApiKey()">저장</button>
-    </div>
+    <p class="py-2 text-sm">관리 화면을 열려면 관리자 키가 필요해요. 이 브라우저에 저장돼요.</p>
+    <form id="api-key-form" novalidate>
+      <div class="join w-full">
+        <input id="api-key-input" type="password" class="input input-bordered join-item w-full text-base"
+               placeholder="관리자 키" aria-label="관리자 키" autocomplete="off" autocapitalize="none"
+               autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button type="button" id="api-key-visibility" class="btn join-item">보기</button>
+      </div>
+      <p id="api-key-message" class="pt-2 text-sm text-error break-keep" role="alert" hidden></p>
+      <div class="modal-action">
+        <button type="button" id="api-key-cancel" class="btn btn-ghost">취소</button>
+        <button type="submit" id="api-key-submit" class="btn btn-primary">저장</button>
+      </div>
+    </form>
   </div>
 </dialog>
 <div id="toast-container" class="toast toast-end z-50" style="pointer-events:none"></div>
 
 <script src="{{ root }}/static/js/vendor/lucide.min.js?v={{ asset('js/vendor/lucide.min.js') }}"></script>
 <script src="{{ root }}/static/js/admin-common.js?v={{ asset('js/admin-common.js') }}"></script>
+<script src="{{ root }}/static/js/admin-key-modal.js?v={{ asset('js/admin-key-modal.js') }}"></script>
 <script>
   lucide.createIcons();
   (function () {
