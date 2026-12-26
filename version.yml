@@ -58,6 +58,8 @@ metadata:
       # 코드 PR 에 code-consult 기록이 없으면 merge-pr 가 병합하지 않음
       merge_gate:
         code_consult: true
+      # 커밋 종류로 minor/major 를 올리지 않고 항상 patch (갱신 전 동작 유지)
+      semver_auto: false
       intent: "app"   # 프로젝트 성격(app/library/both/none/manual) — 배포 질문 유도 기준
       deploy: "docker-ssh"
       publish: []
