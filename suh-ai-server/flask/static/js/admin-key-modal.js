@@ -51,11 +51,11 @@
   async function diagnoseKey(key) {
     // 헤더에 실을 수 없는 글자 (한글 자판 등)
     if (/[^\x21-\x7e]/.test(key)) return 'wrong';
-    const data = getKeyElement('api-key-modal').dataset;
-    const adminStatus = await requestStatusWithKey(data.checkUrl, key);
+    const checkTargets = getKeyElement('api-key-modal').dataset;
+    const adminStatus = await requestStatusWithKey(checkTargets.checkUrl, key);
     if (adminStatus >= 200 && adminStatus < 300) return 'valid';
     if (adminStatus !== 401) return adminStatus === 429 ? 'busy' : 'unreachable';
-    const healthStatus = await requestStatusWithKey(data.healthUrl, key);
+    const healthStatus = await requestStatusWithKey(checkTargets.healthUrl, key);
     if (healthStatus >= 200 && healthStatus < 300) return 'aiOnly';
     if (healthStatus === 401) return 'wrong';
     return healthStatus === 429 ? 'busy' : 'unreachable';
@@ -71,8 +71,8 @@
     button.disabled = true;
     button.innerHTML = '<span class="loading loading-spinner loading-xs"></span>확인 중';
     showKeyMessage(null);
-    const result = await diagnoseKey(key);
-    if (result === 'valid') {
+    const keyDiagnosis = await diagnoseKey(key);
+    if (keyDiagnosis === 'valid') {
       localStorage.setItem(window.API_KEY_STORAGE, key);
       window.location.reload();
       return;
@@ -80,7 +80,7 @@
     isCheckingKey = false;
     button.disabled = false;
     button.textContent = '저장';
-    showKeyMessage(result);
+    showKeyMessage(keyDiagnosis);
   }
 
   document.addEventListener('DOMContentLoaded', function () {
