@@ -96,9 +96,9 @@ def read_anthropic_balances(page) -> list:
     balances = []
     for organization in select_anthropic_prepaid_organizations(organizations['body']):
         credits = _fetch_json(page, ANTHROPIC_PREPAID_CREDITS_PATH.format(organization_id=organization['uuid']))
+        # 선불 조직인데 못 읽으면 실패 ('크레딧 없음'으로 숨기지 않음)
         if credits['status'] != HTTP_OK:
-            logger.warning('[ai credit collect] anthropic credits skipped : status %s', credits['status'])
-            continue
+            raise CollectorBrowserError(f"anthropic credits status {credits['status']}")
         balances.append(to_anthropic_balance(organization, credits['body']))
     return balances
 
@@ -143,6 +143,9 @@ def read_openai_balances(page) -> list:
             logger.warning('[ai credit collect] openai credits skipped : status %s', credit_grants['status'])
             continue
         balances.append(to_openai_balance(organization, credit_grants['body']))
+    # 조직은 있는데 하나도 못 읽으면 실패
+    if organizations and not balances:
+        raise CollectorBrowserError('openai credit grants unavailable')
     return balances
 
 

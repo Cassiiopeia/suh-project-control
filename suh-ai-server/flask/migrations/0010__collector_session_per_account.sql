@@ -13,3 +13,9 @@ ALTER TABLE ai_credit_collector_session ADD PRIMARY KEY (provider, account_key);
 UPDATE ai_credit_collector_session
 SET account_key = COALESCE((SELECT min(id) FROM claude_login_account), 0)
 WHERE provider = 'anthropic' AND account_key = 0;
+
+-- which login account a collected ledger entry was read with (shown on the card)
+ALTER TABLE ai_credit_account ADD COLUMN IF NOT EXISTS login_account_id INTEGER;
+UPDATE ai_credit_account
+SET login_account_id = (SELECT min(id) FROM claude_login_account)
+WHERE provider = 'anthropic' AND external_account_id IS NOT NULL AND login_account_id IS NULL;

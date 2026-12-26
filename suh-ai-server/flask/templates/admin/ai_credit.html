@@ -83,7 +83,7 @@
       <p class="text-xs opacity-70">남은 금액이 경고 기준 이하가 되면 카드에 "낮은 잔액"으로 표시합니다. 통화는 추가한 뒤에는 바꿀 수 없습니다.</p>
       <label class="floating-label w-full"><span>메모</span>
         <input id="account-memo" class="input w-full" placeholder="메모 (예: 자동 충전 켜 둠)" maxlength="500"></label>
-      <p id="account-form-error" class="text-sm text-error" hidden></p>
+      <p id="account-form-error" class="text-sm text-error-readable" hidden></p>
     </div>
     <div class="modal-action">
       <button type="button" id="account-cancel" class="btn btn-ghost">취소</button>
@@ -110,7 +110,7 @@
       <label class="floating-label w-full"><span>메모</span>
         <input id="balance-memo" class="input w-full" placeholder="메모 (예: 20달러 충전)" maxlength="200"></label>
       <p class="text-xs opacity-70">값이 그대로여도 저장하면 확인한 시각이 지금으로 바뀝니다.</p>
-      <p id="balance-form-error" class="text-sm text-error" hidden></p>
+      <p id="balance-form-error" class="text-sm text-error-readable" hidden></p>
     </div>
     <div class="modal-action">
       <button type="button" id="balance-cancel" class="btn btn-ghost">취소</button>
@@ -130,7 +130,7 @@
       <p class="text-xs opacity-70">로그인된 브라우저에서 내보낸 세션 JSON(Playwright storage state)을 붙여 넣으세요.
         이 서비스 도메인의 쿠키만 골라 암호화해서 저장하고, 다시 보여 주지 않습니다.</p>
       <textarea id="session-storage-state" class="textarea w-full font-mono text-xs h-40" placeholder='{"cookies": [...], "origins": []}' required></textarea>
-      <p id="session-form-error" class="text-sm text-error" hidden></p>
+      <p id="session-form-error" class="text-sm text-error-readable" hidden></p>
     </div>
     <div class="modal-action">
       <button type="button" id="session-cancel" class="btn btn-ghost">취소</button>
