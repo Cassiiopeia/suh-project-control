@@ -34,6 +34,7 @@ TEAM_NEXT_STEPS = {
     'nginx_test_failed': 'nginx 설정을 되돌려 뒀어요. nginx -t 출력을 확인한 뒤 다시 보내 주세요',
     'nginx_reload_failed': 'nginx 서비스 상태를 확인한 뒤 다시 보내 주세요',
     'team_create_running': '카드의 진행 표시가 끝난 뒤 다시 눌러 주세요',
+    'team_create_unconfirmed': '팀 브레인 카드의 "결과 보기"에서 비밀번호를 복사한 뒤 다시 눌러 주세요',
     'team_create_unexpected': DEFAULT_NEXT_STEP,
 }
 

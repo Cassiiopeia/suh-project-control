@@ -27,13 +27,12 @@ class GbrainTeamCreateJobs:
 
     def start(self, project, create, on_finished) -> dict:
         """
-        create(on_progress) 를 뒤에서 실행 > 시작 직후 작업 상태 반환. 진행 중인 작업이 있으면 409
+        create(on_progress) 를 뒤에서 실행 > 시작 직후 작업 상태 반환
+        409: 진행 중인 작업, 또는 확인 안 한 비번이 남은 작업 (덮어쓰면 다시 받을 수 없음)
         on_finished(job) : 끝난 뒤 1회 (감사 기록)
         """
         with self._lock:
-            if self._job and self._job['state'] == 'running':
-                raise GbrainServerError(f'{self._job["project"]} 팀 브레인을 만드는 중이에요. 끝난 뒤 다시 눌러 주세요',
-                                        'team_create_running', 409)
+            self._refuse_if_busy()
             job = {'id': uuid.uuid4().hex, 'project': project, 'state': 'running', 'current_step': 'validate',
                    'steps': {}, 'started_at': self._clock(), 'finished_at': None, 'result': None, 'error': None}
             self._job = job
@@ -46,8 +45,7 @@ class GbrainTeamCreateJobs:
             job = self._job
             if job is None:
                 return None
-            if job['finished_at'] and self._clock() - job['finished_at'] > SECRET_RETENTION_SECONDS:
-                self._drop_secret(job)
+            self._drop_expired_secret(job)
             elapsed_seconds = int((job['finished_at'] or self._clock()) - job['started_at'])
             return {**job, 'steps': dict(job['steps']), 'elapsed_seconds': elapsed_seconds,
                     'step_order': list(CREATE_STEP_ORDER)}
@@ -82,11 +80,24 @@ class GbrainTeamCreateJobs:
                 job['steps'] = dict(result['steps'])
         on_finished(job)
 
-    @staticmethod
-    def _drop_secret(job) -> None:
-        for body in (job['result'], job['error']):
-            if body:
-                body.pop('writer_secret', None)
+    def _refuse_if_busy(self) -> None:
+        """새 작업을 받을 수 없으면 409 (lock 안에서 호출)"""
+        job = self._job
+        if job is None:
+            return
+        if job['state'] == 'running':
+            raise GbrainServerError(f'{job["project"]} 팀 브레인을 만드는 중이에요. 끝난 뒤 다시 눌러 주세요',
+                                    'team_create_running', 409)
+        self._drop_expired_secret(job)
+        if any('writer_secret' in body for body in (job['result'], job['error']) if body):
+            raise GbrainServerError(f'{job["project"]} 팀 브레인의 새 비밀번호를 아직 확인하지 않았어요. 먼저 결과를 확인해 주세요',
+                                    'team_create_unconfirmed', 409)
+
+    def _drop_expired_secret(self, job) -> None:
+        if job['finished_at'] is not None and self._clock() - job['finished_at'] > SECRET_RETENTION_SECONDS:
+            for body in (job['result'], job['error']):
+                if body:
+                    body.pop('writer_secret', None)
 
     @staticmethod
     def _start_daemon_thread(target) -> None:

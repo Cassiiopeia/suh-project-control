@@ -66,7 +66,11 @@
   function render() {
     const panel = getElement('team-create-progress');
     panel.hidden = !currentJob;
-    getElement('team-create-open').disabled = !!currentJob && currentJob.state === 'running';
+    // 서버가 409 로 거절하는 조건과 같음 (진행 중, 확인 안 한 비번)
+    const createButton = getElement('team-create-open');
+    const hasUnconfirmedSecret = !!currentJob && !!findWriterSecret(currentJob);
+    createButton.disabled = hasUnconfirmedSecret || (!!currentJob && currentJob.state === 'running');
+    createButton.title = hasUnconfirmedSecret ? '먼저 결과를 확인해 주세요' : '';
     if (!currentJob) return;
     const job = currentJob;
     const titles = { running: ' 팀 브레인을 만드는 중이에요', succeeded: ' 팀 브레인을 만들었어요', failed: ' 팀 브레인을 만들다 멈췄어요' };
