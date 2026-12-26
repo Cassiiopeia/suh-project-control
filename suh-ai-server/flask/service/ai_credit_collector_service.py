@@ -28,6 +28,8 @@ SECONDS_PER_HOUR = 60 * 60
 DUE_MARGIN_SECONDS = SECONDS_PER_HOUR
 # 동시에 한 번만 수집 (수동 실행과 주기 실행이 겹치면 뒤의 것은 건너뜀)
 _collection_lock = threading.Lock()
+# 마지막 수집이 끝난 뒤 남아 있던 브라우저 프로세스 수 (None: 아직 수집 전)
+_leftover_browser_count = None
 
 
 class CollectorValidationError(Exception):
@@ -58,6 +60,7 @@ def describe_collector() -> dict:
         # 로그인에 쓸 계정을 처음 고를 때의 선택지 (이름만)
         'login_accounts': [{'id': account_id, 'label': label} for account_id, label in login_accounts.items()],
         'is_running': _collection_lock.locked(),
+        'leftover_browser_count': _leftover_browser_count,
         'is_secret_configured': config.is_session_secret_configured(),
         'interval_hours': config.COLLECT_INTERVAL_SECONDS // SECONDS_PER_HOUR,
     }
@@ -169,8 +172,21 @@ def run_collection(is_scheduled: bool = False) -> list:
     finally:
         try:
             browser.close()
+            _check_leftover_browsers()
         finally:
             _collection_lock.release()
+
+
+def _check_leftover_browsers():
+    """수집 뒤 남은 브라우저 수 기록, 0 이 아니면 경고 (진행 중인 다시 로그인의 브라우저도 셈)"""
+    global _leftover_browser_count
+    try:
+        _leftover_browser_count = browser_client.count_browser_child_processes()
+    except Exception as error:  # 확인 실패가 수집 결과에 영향을 주지 않게
+        logger.warning('[ai credit collect] browser count failed : %s', type(error).__name__)
+        return
+    log = logger.warning if _leftover_browser_count else logger.info
+    log('[ai credit collect] browsers left : %s', _leftover_browser_count)
 
 
 def is_due(status) -> bool:
