@@ -14,7 +14,7 @@ from service.audit_database_executor import execute_audit_sql
 
 ACCOUNT_COLUMNS = ('id, provider, display_name, billing_page_url, currency_code, remaining_amount, '
                    'low_balance_threshold_amount, memo, balance_checked_at, created_at, updated_at, '
-                   'external_account_id')
+                   'external_account_id, login_account_id')
 BALANCE_RECORD_COLUMNS = 'id, account_id, previous_amount, remaining_amount, memo, recorded_at'
 # 수정 허용 컬럼 (SQL 조립 시 이 목록 밖 키는 무시, 통화는 추가할 때만 정함)
 UPDATABLE_ACCOUNT_COLUMNS = ('provider', 'display_name', 'billing_page_url',
@@ -40,6 +40,8 @@ class AiCreditAccount:
     updated_at: datetime
     # 제공자 쪽 조직 id (None: 직접 기록하는 항목)
     external_account_id: Optional[str] = None
+    # 자동 수집에 쓴 로그인 계정 (claude_login_account.id, None: 계정과 무관)
+    login_account_id: Optional[int] = None
 
 
 @dataclass
@@ -139,6 +141,11 @@ def list_unlinked_accounts(provider: str) -> list:
 def link_external_account(account_id: int, external_account_id: str):
     execute_audit_sql('UPDATE ai_credit_account SET external_account_id = %s, updated_at = now() WHERE id = %s',
                       (external_account_id, account_id))
+
+
+def set_login_account(account_id: int, login_account_id: int):
+    execute_audit_sql('UPDATE ai_credit_account SET login_account_id = %s WHERE id = %s',
+                      (login_account_id, account_id))
 
 
 def touch_balance_checked(account_id: int):

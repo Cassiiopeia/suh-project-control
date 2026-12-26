@@ -57,18 +57,18 @@
         '<i data-lucide="external-link" class="size-4"></i>결제 화면</a>' : '';
     return '<div class="card bg-base-100 shadow border border-base-300" data-account-id="' + account.id + '">' +
       '<div class="card-body gap-3">' +
-        '<div class="flex items-start justify-between gap-2">' +
-          '<div class="min-w-0"><div class="text-xs opacity-70">' + escapeHtml(account.provider_label) + '</div>' +
-            '<h2 class="font-bold truncate">' + escapeHtml(account.display_name) + '</h2></div>' +
-          '<div class="flex flex-wrap justify-end gap-1">' + badges + '</div>' +
-        '</div>' +
+        '<div class="min-w-0"><div class="text-xs opacity-70 break-words">' +
+            escapeHtml([account.provider_label, account.login_account_label].filter(Boolean).join(' · ')) + '</div>' +
+          '<h2 class="font-bold break-words">' + escapeHtml(account.display_name) + '</h2></div>' +
+        (badges ? '<div class="flex flex-wrap gap-1">' + badges + '</div>' : '') +
         '<div class="font-mono text-3xl font-bold ' + (account.is_low_balance ? 'text-error' : '') + '">' +
           escapeHtml(page.formatAmount(account.remaining_amount, account.currency_code)) + '</div>' +
         '<div class="text-xs opacity-70 flex flex-wrap gap-x-3 gap-y-1"><span>' + checkedLine + '</span>' + thresholdLine + '</div>' +
         (account.memo ? '<p class="text-sm opacity-80 break-words">' + escapeHtml(account.memo) + '</p>' : '') +
         '<div class="card-actions items-center justify-between mt-1">' +
           '<div class="flex gap-2">' + billingLink +
-            '<button class="btn btn-primary btn-sm" data-action="record"><i data-lucide="pencil-line" class="size-4"></i>잔액 기록</button></div>' +
+            '<button class="btn btn-primary btn-sm" data-action="record"><i data-lucide="pencil-line" class="size-4"></i>' +
+              (account.is_stale && !account.is_auto_collected ? '금액 적기' : '잔액 기록') + '</button></div>' +
           '<div class="flex">' +
             '<button class="btn btn-ghost btn-xs" data-action="history"><i data-lucide="history" class="size-3"></i>이력</button>' +
             '<button class="btn btn-ghost btn-xs" data-action="edit"><i data-lucide="pencil" class="size-3"></i>수정</button>' +

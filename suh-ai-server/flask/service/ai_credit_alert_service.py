@@ -10,6 +10,7 @@ from config import ai_credit_alert_config as config
 from config.ai_credit_config import STALE_AFTER_DAYS
 from service import ai_credit_alert_state_repository as state_repository
 from service import ai_credit_collector_service as collector_service
+from service import ai_credit_login_service as login_service
 from service import ai_credit_service as ledger_service
 from service.ai_credit_collector_session_repository import STATUS_FAILED, STATUS_LOGIN_REQUIRED
 from service.control_tower.alert_planner import (
@@ -53,8 +54,13 @@ def _list_current_conditions():
     for provider in collector_service.describe_collector()['providers']:
         status = provider['status'] if provider['has_session'] else None
         title = COLLECT_PROBLEM_TITLES.get(status)
-        label = provider['provider_label']
-        yield (f"collect:{provider['provider']}", status if title else None, f'{label} 자동 수집',
+        label = ' · '.join(filter(None, (provider['provider_label'], provider.get('account_label'))))
+        # 계정마다 한 번씩 알림 (계정 없는 줄은 제공자 이름 그대로)
+        key = ':'.join(filter(None, ('collect', provider['provider'], str(provider.get('account_id') or ''))))
+        # 스스로 다시 로그인하는 중이면 결과가 나온 뒤에 알림
+        if login_service.is_running(provider.get('account_id')):
+            continue
+        yield (key, status if title else None, f'{label} 자동 수집',
                (f'[AI 크레딧] {label} {title}', '관리 화면의 자동 수집 상태를 확인해 주세요.'))
 
 

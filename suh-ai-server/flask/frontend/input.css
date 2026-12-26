@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @plugin "daisyui";
 
+/* 작은 오류 안내 글자: error 색만 쓰면 밝은 바탕에서 흐려 본문색을 섞음 (대비 4.5:1 이상) */
+@utility text-error-readable {
+  color: color-mix(in oklab, var(--color-error) 60%, var(--color-base-content));
+}
+
 @layer components {
   .settings-toolbar {
     display: flex;
