@@ -167,8 +167,10 @@ def run_collection(is_scheduled: bool = False) -> list:
         logger.warning('[ai credit collect] skipped : %s', error)
         return []
     finally:
-        browser.close()
-        _collection_lock.release()
+        try:
+            browser.close()
+        finally:
+            _collection_lock.release()
 
 
 def is_due(status) -> bool:
