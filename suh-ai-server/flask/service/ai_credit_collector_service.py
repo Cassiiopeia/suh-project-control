@@ -6,6 +6,7 @@ AI 크레딧 자동 수집 (#237): (제공자, 로그인 계정)별 세션 저�
 import json
 import logging
 import threading
+from datetime import datetime, timedelta, timezone
 
 from config import ai_credit_collector_config as config
 from config.ai_credit_config import find_provider
@@ -22,6 +23,8 @@ logger = logging.getLogger(__name__)
 COLLECT_THREAD_NAME = 'ai-credit-collect'
 SCHEDULER_THREAD_NAME = 'ai-credit-collect-scheduler'
 SECONDS_PER_HOUR = 60 * 60
+# 주기 실행 간격의 오차 허용: 하루 주기가 6시간 점검에서 하루 더 밀리지 않게
+DUE_MARGIN_SECONDS = SECONDS_PER_HOUR
 # 동시에 한 번만 수집 (수동 실행과 주기 실행이 겹치면 뒤의 것은 건너뜀)
 _collection_lock = threading.Lock()
 
@@ -124,13 +127,21 @@ def filter_storage_state(provider_code: str, storage_state) -> dict:
         raise CollectorValidationError('invalid_storage_state')
     allowed_domains = config.COLLECTOR_COOKIE_DOMAINS[provider_code]
     provider_cookies = [cookie for cookie in cookies
-                        if isinstance(cookie, dict) and _is_allowed_cookie_domain(cookie.get('domain'), allowed_domains)]
+                        if isinstance(cookie, dict) and _is_stored_cookie(provider_code, cookie, allowed_domains)]
     if not provider_cookies:
         raise CollectorValidationError('no_provider_cookies')
     provider_state = {'cookies': provider_cookies, 'origins': []}
     if len(json.dumps(provider_state)) > config.SESSION_MAX_BYTES:
         raise CollectorValidationError('storage_state_too_large')
     return provider_state
+
+
+def _is_stored_cookie(provider_code: str, cookie: dict, allowed_domains) -> bool:
+    """저장할 쿠키: 허용 도메인, 이름 목록이 있는 제공자는 도메인이 정확히 같고 이름이 목록에 있는 것"""
+    allowed_names = config.COLLECTOR_COOKIE_NAMES.get(provider_code)
+    if allowed_names is None:
+        return _is_allowed_cookie_domain(cookie.get('domain'), allowed_domains)
+    return cookie.get('name') in allowed_names and str(cookie.get('domain', '')).lstrip('.') in allowed_domains
 
 
 def start_collection() -> bool:
@@ -141,19 +152,28 @@ def start_collection() -> bool:
     return True
 
 
-def run_collection() -> list:
-    """저장된 세션 전부 수집 (한 계정이 실패해도 다음 계정은 계속) > 결과 (실행 중이면 빈 목록)"""
+def run_collection(is_scheduled: bool = False) -> list:
+    """저장된 세션 수집, 주기 실행은 때가 된 것만 (한 계정이 실패해도 다음 계정은 계속) > 결과 (실행 중이면 빈 목록)"""
     if not _collection_lock.acquire(blocking=False):
         return []
     try:
         return [collect_session(status.provider, status.account_key)
                 for status in session_repository.list_session_statuses()
-                if config.is_collector_provider(status.provider)]
+                if config.is_collector_provider(status.provider) and (not is_scheduled or is_due(status))]
     except AuditDatabaseUnavailableError as error:
         logger.warning('[ai credit collect] skipped : %s', error)
         return []
     finally:
         _collection_lock.release()
+
+
+def is_due(status) -> bool:
+    """따로 주기가 있는 제공자는 마지막 시도에서 그만큼 지났을 때만"""
+    interval_seconds = config.PROVIDER_COLLECT_INTERVAL_SECONDS.get(status.provider)
+    if interval_seconds is None or status.last_attempted_at is None:
+        return True
+    elapsed = datetime.now(timezone.utc) - status.last_attempted_at
+    return elapsed >= timedelta(seconds=interval_seconds - DUE_MARGIN_SECONDS)
 
 
 def collect_session(provider_code: str, account_key: int) -> dict:
@@ -198,12 +218,23 @@ def _record_balances(provider_code: str, balances: list, account_key: int) -> in
     """잔액 큰 조직부터 반영 (직접 기록하던 항목은 크레딧이 있는 조직에 연결) > 반영 건수"""
     recorded_count = 0
     for balance in sorted(balances, key=lambda item: item.remaining_amount, reverse=True):
+        _require_plausible_amount(provider_code, balance)
         account = ai_credit_service.record_collected_balance(
             provider_code, balance.external_account_id, balance.account_name, balance.remaining_amount,
             balance.currency_code, can_create_account=balance.has_credit_history,
             login_account_id=account_key)
         recorded_count += 1 if account else 0
     return recorded_count
+
+
+def _require_plausible_amount(provider_code: str, balance):
+    """0원인데 직전 잔액이 컸으면 장부에 올리지 않고 실패"""
+    limit = config.SUSPICIOUS_ZERO_PREVIOUS_AMOUNTS.get(provider_code)
+    if limit is None or balance.remaining_amount != 0:
+        return
+    previous_amount = ai_credit_service.find_collected_amount(provider_code, balance.external_account_id)
+    if previous_amount is not None and previous_amount >= limit:
+        raise browser_client.CollectorBrowserError('suspicious zero balance')
 
 
 def _save_refreshed_session(provider_code: str, account_key: int, refreshed_state: dict, secret: str):
@@ -223,6 +254,7 @@ def _mark_result(provider_code: str, account_key: int, status: str, last_error: 
                        status, provider_code, account_key, last_error)
     try:
         session_repository.mark_collection_result(provider_code, account_key, status, last_error, has_prepaid_credit)
+        session_repository.record_run(provider_code, account_key, status)
     except AuditDatabaseUnavailableError as error:
         logger.warning('[ai credit collect] result not saved : provider=%s %s', provider_code, error)
     return {'provider': provider_code, 'account_key': account_key, 'status': status, 'last_error': last_error}
@@ -261,9 +293,9 @@ def _to_row_response(provider_code: str, account_key: int, account_label: str, s
         'provider': provider_code, 'provider_label': find_provider(provider_code)['label'],
         'account_id': account_key, 'account_label': account_label,
         'login_account_id': _find_login_account_id(provider_code, account_key, status, login_accounts),
-        # 계정 줄, 또는 제공자 한 줄인데 고를 계정이 있음
         # 로그인 계정을 고르거나 바꿀 수 있는 줄 (계정별 줄은 계정이 정해져 있음)
         'can_choose_account': provider_code != config.ROW_PER_ACCOUNT_PROVIDER and len(login_accounts) > 1,
+        # 계정 줄, 또는 제공자 한 줄인데 고를 계정이 있음
         'can_log_in': provider_code in config.LOGIN_PROVIDERS and bool(login_accounts) and (
             provider_code != config.ROW_PER_ACCOUNT_PROVIDER or account_key != session_repository.NO_ACCOUNT_KEY),
         'has_session': status is not None,
@@ -273,6 +305,8 @@ def _to_row_response(provider_code: str, account_key: int, account_label: str, s
         'last_attempted_at': to_iso_text(status.last_attempted_at) if status else None,
         'last_collected_at': to_iso_text(status.last_collected_at) if status else None,
         'uploaded_at': to_iso_text(status.uploaded_at) if status else None,
+        'login_loss_count': session_repository.count_login_losses(
+            provider_code, account_key, config.LOGIN_LOSS_WINDOW_DAYS) if status else 0,
     }
 
 
@@ -293,7 +327,7 @@ def start_ai_credit_collection() -> threading.Thread:
         while not stop_event.wait(wait_seconds):
             wait_seconds = config.COLLECT_INTERVAL_SECONDS
             try:
-                _log_in_again(run_collection())
+                _log_in_again(run_collection(is_scheduled=True))
             except Exception as error:  # 예외는 기록만 하고 다음 주기 계속
                 logger.warning('[ai credit collect] scheduler error : %s', type(error).__name__)
 

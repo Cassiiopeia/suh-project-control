@@ -13,7 +13,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div class="alert text-sm py-2 flex-1 min-w-72">
       <i data-lucide="info" class="size-5"></i>
-      <span>Google AI Studio, OpenAI, Claude는 남은 크레딧을 알려 주는 API가 없어서, 서버가 결제 화면에서 읽어 오거나 직접 본 금액을 여기에 적어 둡니다.
+      <span>Google AI Studio, OpenAI, Claude는 남은 크레딧을 알려 주는 API가 없어서, 서버가 결제 화면에서 읽어 옵니다. 그 밖의 항목은 직접 본 금액을 적어 둡니다.
         <span id="stale-rule"></span></span>
     </div>
     <div class="flex gap-2">
@@ -30,7 +30,7 @@
         <button id="collector-run" class="btn btn-primary btn-sm"><i data-lucide="play" class="size-4"></i><span id="collector-run-label">지금 수집</span></button>
       </h2>
       <p class="text-xs opacity-70">서버가 <span id="collector-interval">-</span>시간마다 결제 화면에서 남은 크레딧을 읽어 옵니다.
-        로그인이 풀리면 "다시 로그인"을 눌러 주세요. Google AI Studio는 직접 기록합니다.</p>
+        로그인이 풀리면 "다시 로그인"을 눌러 주세요. Google AI Studio는 하루에 한 번 읽습니다.</p>
       <div id="collector-secret-warning" class="alert alert-warning text-sm" hidden>
         <i data-lucide="alert-triangle" class="size-5"></i>
         <span>서버에 세션 암호화 비밀 문구가 없습니다. <span class="font-mono">flask/.env</span> 에
@@ -125,6 +125,16 @@
   <div class="modal-box sm:max-w-xs">
     <h3 class="font-bold break-keep">어느 계정으로 로그인할까요?</h3>
     <ul id="account-choice-list" class="menu w-full px-0"></ul>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
+</dialog>
+
+<dialog id="google-login-guide" class="modal modal-bottom sm:modal-middle">
+  <div class="modal-box sm:max-w-sm">
+    <h3 class="font-bold">구글에 다시 로그인하는 법</h3>
+    <p class="text-sm mt-2 break-keep">구글은 비밀번호와 휴대폰 승인이 필요해서 서버가 스스로 로그인하지 않아요.
+      작업 도우미에게 "구글 크레딧 로그인 다시 해 줘"라고 요청하면 휴대폰 승인으로 다시 연결합니다.</p>
+    <form method="dialog" class="modal-action"><button class="btn">닫기</button></form>
   </div>
   <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
 </dialog>

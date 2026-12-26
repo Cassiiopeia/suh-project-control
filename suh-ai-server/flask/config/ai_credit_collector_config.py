@@ -10,9 +10,22 @@ from config import claude_login_config
 COLLECTOR_COOKIE_DOMAINS = {
     'anthropic': ('claude.com', 'claude.ai', 'anthropic.com'),
     'openai': ('openai.com', 'chatgpt.com'),
+    'google_ai_studio': ('google.com',),
+}
+# 쿠키를 이름까지 좁히는 제공자: 도메인이 정확히 같고 이름이 목록에 있는 것만 저장
+# google: 2026-12-27 실측, 이 4개만으로 결제 화면이 열림 (계정 전체 권한이라 더 넓히지 않음)
+COLLECTOR_COOKIE_NAMES = {
+    'google_ai_studio': ('SID', 'SAPISID', '__Secure-1PSID', '__Secure-1PSIDTS'),
 }
 # 자동 수집 간격 (6시간)
 COLLECT_INTERVAL_SECONDS = 6 * 60 * 60
+# 더 드물게 읽는 제공자의 주기 (google: 하루 1번, 로그인이 자주 풀리지 않게)
+PROVIDER_COLLECT_INTERVAL_SECONDS = {'google_ai_studio': 24 * 60 * 60}
+# 0원으로 읽혔는데 직전 잔액이 이 값 이상이면 잘못 읽은 것으로 봄 (장부 통화 기준)
+SUSPICIOUS_ZERO_PREVIOUS_AMOUNTS = {'google_ai_studio': 5000}
+# 최근 며칠 동안 로그인이 이 횟수를 넘게 풀리면 알림
+LOGIN_LOSS_WINDOW_DAYS = 7
+LOGIN_LOSS_ALERT_COUNT = 2
 # 기동 직후 다른 폴러와 겹치지 않게 첫 수집을 미루는 시간 (3분)
 COLLECT_FIRST_RUN_DELAY_SECONDS = 3 * 60
 # 올릴 수 있는 세션 JSON 최대 크기 (512KB)
