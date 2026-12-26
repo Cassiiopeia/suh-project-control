@@ -136,7 +136,7 @@ def collect_session(provider_code: str, account_key: int) -> dict:
             stored_session.encrypted_storage_state, stored_session.encryption_scheme, secret))
         balances, refreshed_state = browser_client.collect_balances(provider_code, storage_state)
         _save_refreshed_session(provider_code, account_key, refreshed_state, secret)
-        recorded_count = _record_balances(provider_code, balances)
+        recorded_count = _record_balances(provider_code, balances, account_key)
     except browser_client.CollectorLoginRequiredError:
         return _mark_result(provider_code, account_key, session_repository.STATUS_LOGIN_REQUIRED, 'session expired')
     except Exception as error:  # 수집 1건 실패가 다른 계정·주기 실행을 막지 않게 기록만
@@ -145,6 +145,10 @@ def collect_session(provider_code: str, account_key: int) -> dict:
                 provider_code, account_key, recorded_count)
     # 조직 목록을 읽었는데 선불 조직이 없으면 '크레딧 없음'
     return _mark_result(provider_code, account_key, session_repository.STATUS_OK, has_prepaid_credit=bool(balances))
+
+
+def is_collected(result: dict) -> bool:
+    return result['status'] == session_repository.STATUS_OK
 
 
 def list_accounts_to_log_in_again(results: list) -> list:
@@ -156,13 +160,14 @@ def list_accounts_to_log_in_again(results: list) -> list:
             and session_repository.claim_auto_login(result['provider'], result['account_key'])]
 
 
-def _record_balances(provider_code: str, balances: list) -> int:
+def _record_balances(provider_code: str, balances: list, account_key: int) -> int:
     """잔액 큰 조직부터 반영 (직접 기록하던 항목은 크레딧이 있는 조직에 연결) > 반영 건수"""
     recorded_count = 0
     for balance in sorted(balances, key=lambda item: item.remaining_amount, reverse=True):
         account = ai_credit_service.record_collected_balance(
             provider_code, balance.external_account_id, balance.account_name, balance.remaining_amount,
-            balance.currency_code, can_create_account=balance.has_credit_history)
+            balance.currency_code, can_create_account=balance.has_credit_history,
+            login_account_id=account_key)
         recorded_count += 1 if account else 0
     return recorded_count
 

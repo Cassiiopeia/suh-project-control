@@ -27,6 +27,7 @@
     not_completed: '메일 링크를 열었지만 로그인되지 않았어요. "다시 로그인"을 한 번 더 눌러 주세요.',
     browser_error: '서버 브라우저가 멈췄어요. 잠시 뒤 "다시 로그인"을 눌러 주세요.',
     secret_error: '저장해 둔 앱 비밀번호를 읽지 못했어요. Claude 로그인 화면에서 이 계정을 다시 저장해 주세요.',
+    read_failed: '로그인은 됐지만 잔액을 못 읽었어요. 잠시 뒤 "다시 로그인"을 눌러 주세요.',
     unexpected: '로그인하지 못했어요. 잠시 뒤 "다시 로그인"을 눌러 주세요.',
   };
 
@@ -79,6 +80,12 @@
     return state.is_running || state.providers.some(isLoggingIn);
   }
 
+  // 마지막으로 성공한 수집보다 뒤에 난 로그인 실패만 보여 줌
+  function isLoginFailed(row) {
+    if (!row.login || row.login.step !== 'failed') return false;
+    return !row.last_collected_at || new Date(row.login.finished_at) > new Date(row.last_collected_at);
+  }
+
   function selectBadge(row) {
     if (!row.has_session) return NO_SESSION_BADGE;
     if (row.status === 'ok' && row.has_prepaid_credit === false) return NO_CREDIT_BADGE;
@@ -97,8 +104,8 @@
 
   // 상태 아래 한 줄: 로그인 실패 이유, 수집 실패 원인
   function renderStatusNote(row) {
-    if (row.login && row.login.step === 'failed') {
-      return '<div class="text-xs text-error mt-1">' + escapeHtml(LOGIN_FAILURES[row.login.failure_reason] || LOGIN_FAILURES.unexpected) + '</div>';
+    if (isLoginFailed(row)) {
+      return '<div class="text-xs text-error-readable mt-1">' + escapeHtml(LOGIN_FAILURES[row.login.failure_reason] || LOGIN_FAILURES.unexpected) + '</div>';
     }
     if (row.has_session && row.status === 'failed') {
       return '<div class="text-xs opacity-60 mt-1">결제 화면을 읽지 못했어요. "지금 수집"을 눌러 주세요. [' + escapeHtml(row.last_error) + ']</div>';
@@ -107,7 +114,7 @@
   }
 
   function hasPrimaryButton(row) {
-    const isLoginNeeded = !row.has_session || row.status === 'login_required';
+    const isLoginNeeded = !row.has_session || row.status === 'login_required' || isLoginFailed(row);
     return isLoginNeeded && !isLoggingIn(row);
   }
 

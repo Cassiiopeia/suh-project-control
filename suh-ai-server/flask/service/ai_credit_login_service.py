@@ -31,15 +31,22 @@ RUNNING_STEPS = (STEP_OPENING, STEP_WAITING_MAIL, STEP_LOGGING_IN, STEP_READING)
 _lock = threading.Lock()
 # account_id > {'step', 'failure_reason', 'finished_at'}
 _jobs = {}
+# account_id > 이미 연 로그인 메일 id (바로 다시 눌러도 쓴 링크를 집지 않음)
+_used_message_ids = {}
 
 
 class MailNotArrivedError(Exception):
     """기다린 시간 안에 로그인 메일이 없음"""
 
 
+class BalanceNotReadError(Exception):
+    """로그인은 됐지만 바로 이은 수집이 실패"""
+
+
 # 예외 > 화면에 보일 실패 사유
 FAILURE_REASONS = (
     (MailNotArrivedError, 'mail_timeout'),
+    (BalanceNotReadError, 'read_failed'),
     (MailClientError, 'mail_error'),
     (browser_client.LoginPageBlockedError, 'page_blocked'),
     (browser_client.LoginNotCompletedError, 'not_completed'),
@@ -81,7 +88,9 @@ def _run_login(account):
             credential.gmail_address, lambda: _wait_for_link(credential))
         _set_step(account.id, STEP_READING)
         collector_service.save_session(config.AUTO_LOGIN_PROVIDER, storage_state, account.id)
-        collector_service.collect_session(config.AUTO_LOGIN_PROVIDER, account.id)
+        result = collector_service.collect_session(config.AUTO_LOGIN_PROVIDER, account.id)
+        if not collector_service.is_collected(result):
+            raise BalanceNotReadError()
         _set_step(account.id, STEP_DONE)
         logger.info('[ai credit login] ok : account=%s', account.id)
     except Exception as error:  # 작업 스레드가 조용히 죽지 않게 사유를 남김
@@ -95,10 +104,12 @@ def _wait_for_link(credential) -> str:
     _set_step(credential.account_id, STEP_WAITING_MAIL)
     accept_after = datetime.now(timezone.utc) - timedelta(seconds=config.LOGIN_MAIL_CLOCK_SKEW_SECONDS)
     deadline = time.monotonic() + config.LOGIN_MAIL_WAIT_SECONDS
+    used_message_ids = _used_message_ids.setdefault(credential.account_id, set())
     while time.monotonic() < deadline:
-        mail = find_new_magic_link_mail(credential.gmail_address, credential.app_password, accept_after, set(),
+        mail = find_new_magic_link_mail(credential.gmail_address, credential.app_password, accept_after, used_message_ids,
                                         link_pattern=CONSOLE_MAGIC_LINK_PATTERN)
         if mail:
+            used_message_ids.add(mail.message_id)
             _set_step(credential.account_id, STEP_LOGGING_IN)
             return mail.magic_link
         time.sleep(config.LOGIN_MAIL_POLL_SECONDS)
