@@ -18,6 +18,9 @@
 #   ./backup_postgres.sh tripgether /volume1/projects/tripgether/backup/postgres-tripgether
 #   ./backup_postgres.sh tripgether /volume1/projects/backup/postgres/tripgether 60
 #
+# 🔧 환경 변수 (database.yml 과 다른 컨테이너를 받을 때):
+#   BACKUP_CONTAINER, BACKUP_DB_USER, BACKUP_OWNER_ONLY=1 (파일을 소유자만 읽게 600)
+#
 # ⚠️ 주의사항:
 #   - Docker 명령어 실행을 위해 sudo 권한이 필요합니다
 #   - database.yml의 password가 sudo 비밀번호로 사용됩니다
@@ -205,6 +208,13 @@ validate_backup() {
         return 1
     fi
 
+    # 4. 덤프가 끝까지 쓰였는지 (pg_dump 마지막 줄)
+    if ! gzip -dc "$backup_file" | tail -n 20 | grep -q "PostgreSQL database dump complete"; then
+        log_error "백업 파일이 중간에 끊겼습니다: $backup_file"
+        rm -f "$backup_file"
+        return 1
+    fi
+
     log_success "백업 파일 검증 완료"
     return 0
 }
@@ -330,6 +340,8 @@ main() {
     DB_USER=$(get_postgres_config "username")
     DB_PASS=$(get_postgres_config "password")
     CONTAINER=$(get_postgres_config "container_name")
+    DB_USER="${BACKUP_DB_USER:-$DB_USER}"
+    CONTAINER="${BACKUP_CONTAINER:-$CONTAINER}"
 
     if [ -z "$DB_USER" ] || [ -z "$DB_PASS" ] || [ -z "$CONTAINER" ]; then
         log_error "설정 파일 파싱 실패: username, password, container_name을 확인해주세요"
@@ -369,6 +381,12 @@ main() {
 
     TIMESTAMP=$(date +%Y%m%d_%H%M%S)
     BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_${TIMESTAMP}.sql.gz"
+    # 검증을 통과해야 정식 이름을 받음 (실패한 파일이 최신 백업으로 남지 않게)
+    PARTIAL_FILE="${BACKUP_FILE}.partial"
+    PREVIOUS_FILE=$(ls -t "${BACKUP_DIR}/${DB_NAME}"_*.sql.gz 2>/dev/null | head -1)
+    if [ "${BACKUP_OWNER_ONLY:-0}" = "1" ]; then
+        umask 077
+    fi
 
     log "백업 진행 중..."
     log "파일: ${BACKUP_FILE}"
@@ -380,20 +398,26 @@ main() {
     export PGPASSWORD="$DB_PASS"
 
     # sudo 권한으로 Docker exec 실행
-    if echo "$DB_PASS" | sudo -S docker exec -t "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" 2>/dev/null | gzip > "$BACKUP_FILE"; then
+    # -t 없음: 터미널 모드는 덤프의 줄바꿈을 CRLF 로 바꿈
+    # pipefail: pg_dump 가 중간에 실패하면 gzip 이 성공해도 실패 (이 파이프에서만 켬)
+    set -o pipefail
+    if echo "$DB_PASS" | sudo -S -p '' docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" 2>>"$ERROR_LOG" | gzip > "$PARTIAL_FILE"; then
+        set +o pipefail
         # 종료 시간 기록
         END_TIME=$(date +%s)
         ELAPSED=$((END_TIME - START_TIME))
         
         # 백업 파일 크기
-        BACKUP_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+        BACKUP_SIZE=$(du -h "$PARTIAL_FILE" | cut -f1)
         
         log_success "백업 성공!"
         log "   파일: ${BACKUP_FILE}"
         log "   크기: ${BACKUP_SIZE}"
         log "   소요 시간: ${ELAPSED}초"
     else
+        set +o pipefail
         unset PGPASSWORD
+        rm -f "$PARTIAL_FILE"
         log_error "백업 실패: pg_dump 명령어 실패"
         log_error "데이터베이스 '${DB_NAME}'이 존재하는지 확인해주세요"
         exit 1
@@ -407,8 +431,22 @@ main() {
     
     log "백업 파일 검증 중..."
     
-    if ! validate_backup "$BACKUP_FILE"; then
+    if ! validate_backup "$PARTIAL_FILE"; then
         exit 1
+    fi
+    if ! mv "$PARTIAL_FILE" "$BACKUP_FILE"; then
+        log_error "백업 파일 이름 바꾸기 실패: $PARTIAL_FILE"
+        exit 1
+    fi
+
+    # 직전보다 절반 아래로 줄면 옛 백업을 지우지 않고 실패로 알림 (다음 회차부터는 새 크기가 기준)
+    if [ -n "$PREVIOUS_FILE" ]; then
+        local previous_size=$(stat -c%s "$PREVIOUS_FILE" 2>/dev/null || stat -f%z "$PREVIOUS_FILE")
+        local current_size=$(stat -c%s "$BACKUP_FILE" 2>/dev/null || stat -f%z "$BACKUP_FILE")
+        if [ $((current_size * 2)) -lt "$previous_size" ]; then
+            log_error "백업 크기가 직전의 절반 아래입니다: ${previous_size} > ${current_size} bytes (옛 백업 유지)"
+            exit 1
+        fi
     fi
     
     # ---------------------------------------------------------------
