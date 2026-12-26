@@ -1,0 +1,13 @@
+{# 팀 브레인 만들기 진행 (#234, gbrain-team-create-progress.js): 만드는 동안에도 화면을 쓸 수 있게 카드 안에 표시 #}
+<div id="team-create-progress" class="border border-base-300 rounded-lg p-3 space-y-2" role="status" hidden>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="text-sm font-semibold"><span id="team-progress-title"></span>
+      <span id="team-progress-elapsed" class="font-mono text-xs opacity-60"></span></div>
+    <div class="flex gap-2">
+      <button type="button" id="team-progress-result" class="btn btn-primary btn-xs" hidden>결과 보기</button>
+      <button type="button" id="team-progress-dismiss" class="btn btn-ghost btn-xs" hidden>지우기</button>
+    </div>
+  </div>
+  <ol id="team-progress-steps" class="flex flex-wrap gap-x-3 gap-y-1 text-xs"></ol>
+  <p id="team-progress-error" class="text-sm text-error break-words" hidden></p>
+</div>

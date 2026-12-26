@@ -10,11 +10,13 @@ from flask import Blueprint, jsonify, request
 
 from config.gbrain_server_config import GBRAIN_LOG_DEFAULT_LINES
 from router import ai_db_router
+from service import audit_service
 from service.audit_service import AuditAction, AuditCategory
 from service.gbrain_server_service import GbrainServerError, GbrainServerService
 from service.gbrain_team_brain_service import GbrainTeamBrainService
+from service.gbrain_team_create_jobs import gbrain_team_create_jobs
 from service.gbrain_team_errors import find_next_step
-from util.audit_helper import audited, set_audit_action, set_audit_detail, skip_audit
+from util.audit_helper import audited, client_info, set_audit_action, set_audit_detail, skip_audit
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +95,8 @@ def create_team_brain():
     if dry_run:
         return _plan_team_brain(project, writer_password)
     set_audit_detail({'project': str(project)[:32], 'has_writer_password': writer_password is not None})
+    if body.get('background') is True:
+        return _start_create_job(project, writer_password)
     try:
         created = _service().create_team_brain(project, writer_password)
     except GbrainServerError as error:
@@ -101,6 +105,47 @@ def create_team_brain():
         return _error_response(error)
     set_audit_detail({'steps': created['steps'], 'port': created['brain']['port']})
     return _no_store(jsonify({'success': True, **created}), 200)
+
+
+def _start_create_job(project, writer_password):
+    """화면용: 바로 202 + 작업 상태, 감사는 작업이 끝난 뒤 결과로 1회"""
+    skip_audit()
+    requester = client_info()
+    user_agent = request.headers.get('User-Agent')
+    try:
+        service = _service()
+        service.validate_project(project)
+        job = gbrain_team_create_jobs.start(
+            project, lambda on_progress: service.create_team_brain(project, writer_password, on_progress),
+            lambda finished: _record_create_job(finished, requester, user_agent))
+    except GbrainServerError as error:
+        return _error_response(error)
+    return _no_store(jsonify({'success': True, 'job': job}), 202)
+
+
+def _record_create_job(job, requester, user_agent):
+    """요청 밖(작업 스레드)의 감사 기록: 비번은 넣지 않음"""
+    result, error = job['result'] or {}, job['error'] or {}
+    detail = {'project': job['project'], 'steps': result.get('steps') or error.get('steps')}
+    if error:
+        detail.update(failed_step=error.get('failed_step'), code=error.get('code'))
+    else:
+        detail['port'] = result['brain']['port']
+    audit_service.record(AuditCategory.GBRAIN, AuditAction.GBRAIN_TEAM_CREATE, requester['actor_ip'], detail,
+                         client_ip=requester['client_ip'], proxy_chain=requester['proxy_chain'],
+                         user_agent=user_agent, success=job['state'] == 'succeeded')
+
+
+@gbrain_team_bp.route('/gbrain/teams/create-job', methods=['GET'])
+def get_create_job():
+    """지금 만들기 작업 (없으면 null). 확인 전까지 새 쓰기 계정 비번이 실림 > no-store"""
+    return _no_store(jsonify({'success': True, 'job': gbrain_team_create_jobs.read()}), 200)
+
+
+@gbrain_team_bp.route('/gbrain/teams/create-job/<job_id>/ack', methods=['POST'])
+def acknowledge_create_job(job_id):
+    """결과 확인: 작업 기록과 비번을 메모리에서 지움"""
+    return _no_store(jsonify({'success': gbrain_team_create_jobs.acknowledge(job_id)}), 200)
 
 
 def _plan_team_brain(project, writer_password):
