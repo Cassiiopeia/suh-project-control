@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from config import ai_credit_collector_config as config
 from config.ai_credit_config import find_provider
 from service import ai_credit_collector_browser_client as browser_client
+from service import ai_credit_collector_http_client as http_client
 from service import ai_credit_collector_session_repository as session_repository
 from service import ai_credit_service
 from service import claude_login_account_repository as account_repository
@@ -96,7 +97,7 @@ def _find_login_account_id(provider_code: str, account_key: int, status, login_a
 def collect_new_session(provider_code: str, account_key: int, login_account_id: int, storage_state: dict) -> dict:
     """새로 로그인한 세션으로 잔액을 읽은 뒤에만 저장 (실패하면 예외, 쓰던 세션 유지)"""
     provider_state = filter_storage_state(provider_code, storage_state)
-    balances, refreshed_state = browser_client.collect_balances(provider_code, provider_state)
+    balances, refreshed_state = _read_balances(provider_code, provider_state)
     save_session(provider_code, refreshed_state, account_key)
     session_repository.set_login_account(provider_code, account_key, login_account_id)
     _record_balances(provider_code, balances, account_key)
@@ -156,27 +157,48 @@ def run_collection(is_scheduled: bool = False) -> list:
     """저장된 세션 수집, 주기 실행은 때가 된 것만 (한 계정이 실패해도 다음 계정은 계속) > 결과 (실행 중이면 빈 목록)"""
     if not _collection_lock.acquire(blocking=False):
         return []
+    # 브라우저가 필요한 세션끼리 1개를 같이 씀 (필요할 때만 열림)
+    browser = browser_client.SharedBrowser()
     try:
-        return [collect_session(status.provider, status.account_key)
+        return [collect_session(status.provider, status.account_key, browser)
                 for status in session_repository.list_session_statuses()
                 if config.is_collector_provider(status.provider) and (not is_scheduled or is_due(status))]
     except AuditDatabaseUnavailableError as error:
         logger.warning('[ai credit collect] skipped : %s', error)
         return []
     finally:
+        browser.close()
         _collection_lock.release()
 
 
 def is_due(status) -> bool:
-    """따로 주기가 있는 제공자는 마지막 시도에서 그만큼 지났을 때만"""
-    interval_seconds = config.PROVIDER_COLLECT_INTERVAL_SECONDS.get(status.provider)
-    if interval_seconds is None or status.last_attempted_at is None:
+    """마지막 시도에서 그 제공자의 주기만큼 지났을 때"""
+    if status.last_attempted_at is None:
         return True
     elapsed = datetime.now(timezone.utc) - status.last_attempted_at
-    return elapsed >= timedelta(seconds=interval_seconds - DUE_MARGIN_SECONDS)
+    return elapsed >= timedelta(seconds=_find_interval_seconds(status.provider) - DUE_MARGIN_SECONDS)
 
 
-def collect_session(provider_code: str, account_key: int) -> dict:
+def _find_interval_seconds(provider_code: str) -> int:
+    """하루 1번, 잔액이 얼마 안 남은 제공자는 더 자주 (하루 1번 고정 제공자 제외)"""
+    if provider_code not in config.DAILY_ONLY_PROVIDERS and ai_credit_service.has_balance_near_threshold(
+            provider_code, config.LOW_BALANCE_WATCH_MULTIPLIER):
+        return config.LOW_BALANCE_COLLECT_INTERVAL_SECONDS
+    return config.COLLECT_INTERVAL_SECONDS
+
+
+def _read_balances(provider_code: str, storage_state: dict, browser=None):
+    """HTTP 로 읽을 수 있으면 HTTP, 아니면 브라우저 > (잔액 목록, 갱신된 세션)"""
+    read_by_http = http_client.HTTP_BALANCE_READERS.get(provider_code)
+    if read_by_http is not None:
+        try:
+            return read_by_http(storage_state)
+        except http_client.HttpReadUnavailableError as error:
+            logger.info('[ai credit collect] http unavailable, using browser : provider=%s %s', provider_code, error)
+    return browser_client.collect_balances(provider_code, storage_state, browser)
+
+
+def collect_session(provider_code: str, account_key: int, browser=None) -> dict:
     """세션 복호화 > 브라우저로 읽기 > 갱신된 세션 저장 > 장부 반영 > 결과 기록 (실패도 상태로 남김)"""
     try:
         secret = _require_secret()
@@ -185,7 +207,7 @@ def collect_session(provider_code: str, account_key: int) -> dict:
             raise CollectorSessionNotFoundError(provider_code)
         storage_state = json.loads(cipher.decrypt_secret_text(
             stored_session.encrypted_storage_state, stored_session.encryption_scheme, secret))
-        balances, refreshed_state = browser_client.collect_balances(provider_code, storage_state)
+        balances, refreshed_state = _read_balances(provider_code, storage_state, browser)
         _save_refreshed_session(provider_code, account_key, refreshed_state, secret)
         recorded_count = _record_balances(provider_code, balances, account_key)
     except browser_client.CollectorLoginRequiredError:
@@ -325,7 +347,7 @@ def start_ai_credit_collection() -> threading.Thread:
     def run_scheduler() -> None:
         wait_seconds = config.COLLECT_FIRST_RUN_DELAY_SECONDS
         while not stop_event.wait(wait_seconds):
-            wait_seconds = config.COLLECT_INTERVAL_SECONDS
+            wait_seconds = config.COLLECT_CHECK_INTERVAL_SECONDS
             try:
                 _log_in_again(run_collection(is_scheduled=True))
             except Exception as error:  # 예외는 기록만 하고 다음 주기 계속

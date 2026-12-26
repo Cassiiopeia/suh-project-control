@@ -126,6 +126,14 @@ def record_collected_balance(provider: str, external_account_id: str, account_na
     return to_account_response(_require_account(account.id))
 
 
+def has_balance_near_threshold(provider: str, multiplier: int) -> bool:
+    """이 제공자 항목 중 잔액이 경고 기준의 multiplier 배 아래인 것이 있음"""
+    return any(account.provider == provider and account.remaining_amount is not None
+               and account.low_balance_threshold_amount is not None
+               and account.remaining_amount <= account.low_balance_threshold_amount * multiplier
+               for account in repository.list_accounts())
+
+
 def find_collected_amount(provider: str, external_account_id: str):
     """자동 수집이 이어 쓸 항목의 지금 잔액 (없으면 None)"""
     account = repository.find_account_by_external_id(provider, external_account_id)
