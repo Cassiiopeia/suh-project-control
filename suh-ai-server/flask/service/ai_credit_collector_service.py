@@ -1,5 +1,6 @@
 """
-AI 크레딧 자동 수집 (#237): 세션 올리기·삭제, 제공자별 수집 > 장부 반영 > 결과 기록, 주기 실행
+AI 크레딧 자동 수집 (#237): (제공자, 로그인 계정)별 세션 저장·삭제 > 수집 > 장부 반영 > 결과 기록, 주기 실행
+만료된 Claude 계정은 하루 한 번 스스로 다시 로그인
 세션(쿠키 묶음)은 허용 도메인 것만 남겨 암호화 저장, 평문은 메모리에서만 다루고 로그·응답·감사에 남기지 않음
 """
 import json
@@ -11,6 +12,7 @@ from config.ai_credit_config import find_provider
 from service import ai_credit_collector_browser_client as browser_client
 from service import ai_credit_collector_session_repository as session_repository
 from service import ai_credit_service
+from service import claude_login_account_repository as account_repository
 from service import secret_cipher as cipher
 from service.audit_database_executor import AuditDatabaseUnavailableError
 from util.background_runner import run_in_background
@@ -41,30 +43,45 @@ class CollectorSessionNotFoundError(Exception):
 
 
 def describe_collector() -> dict:
-    """수집 대상 제공자별 상태 (세션 없으면 has_session false) + 실행 중 여부"""
-    statuses = {status.provider: status for status in session_repository.list_session_statuses()}
+    """줄 목록 (Claude 는 등록 계정마다, 그 밖은 제공자마다) + 실행 중 여부"""
+    statuses = {(status.provider, status.account_key): status for status in session_repository.list_session_statuses()}
     return {
-        'providers': [_to_provider_status_response(provider_code, statuses.get(provider_code))
-                      for provider_code in config.COLLECTOR_COOKIE_DOMAINS],
+        'providers': [_to_row_response(provider_code, account_key, account_label, statuses.get((provider_code, account_key)))
+                      for provider_code in config.COLLECTOR_COOKIE_DOMAINS
+                      for account_key, account_label in _list_row_keys(provider_code, statuses)],
         'is_running': _collection_lock.locked(),
         'is_secret_configured': config.is_session_secret_configured(),
         'interval_hours': config.COLLECT_INTERVAL_SECONDS // SECONDS_PER_HOUR,
     }
 
 
-def save_session(provider_code, storage_state) -> dict:
+def _list_row_keys(provider_code: str, statuses: dict) -> list:
+    """(계정 키, 계정 이름) 목록: 사용 중인 로그인 계정 > 계정 없이 올린 세션 > 둘 다 없으면 빈 줄 1개"""
+    rows = []
+    if provider_code == config.AUTO_LOGIN_PROVIDER:
+        try:
+            rows = [(account.id, account.display_name)
+                    for account in account_repository.list_accounts(is_enabled_only=True)]
+        except account_repository.AccountStoreUnavailableError as error:
+            logger.warning('[ai credit collect] login accounts unavailable : %s', error)
+    if (provider_code, session_repository.NO_ACCOUNT_KEY) in statuses or not rows:
+        rows.append((session_repository.NO_ACCOUNT_KEY, ''))
+    return rows
+
+
+def save_session(provider_code, storage_state, account_key: int = session_repository.NO_ACCOUNT_KEY) -> dict:
     """검증 > 허용 도메인 쿠키만 남김 > 암호화 저장 > 상태 (cookie_count 포함)"""
     secret = _require_secret()
     _require_collector_provider(provider_code)
     provider_state = filter_storage_state(provider_code, storage_state)
-    session_repository.save_uploaded_session(provider_code, _encrypt_storage_state(provider_state, secret),
-                                             cipher.ENCRYPTION_SCHEME)
+    session_repository.save_uploaded_session(provider_code, account_key,
+                                             _encrypt_storage_state(provider_state, secret), cipher.ENCRYPTION_SCHEME)
     return {'provider': provider_code, 'cookie_count': len(provider_state['cookies'])}
 
 
-def delete_session(provider_code) -> dict:
+def delete_session(provider_code, account_key: int = session_repository.NO_ACCOUNT_KEY) -> dict:
     _require_collector_provider(provider_code)
-    if not session_repository.delete_session(provider_code):
+    if not session_repository.delete_session(provider_code, account_key):
         raise CollectorSessionNotFoundError(provider_code)
     return {'provider': provider_code}
 
@@ -94,11 +111,12 @@ def start_collection() -> bool:
 
 
 def run_collection() -> list:
-    """세션이 있는 제공자 전부 수집 > 제공자별 결과 (실행 중이면 빈 목록)"""
+    """저장된 세션 전부 수집 (한 계정이 실패해도 다음 계정은 계속) > 결과 (실행 중이면 빈 목록)"""
     if not _collection_lock.acquire(blocking=False):
         return []
     try:
-        return [collect_provider(status.provider) for status in session_repository.list_session_statuses()
+        return [collect_session(status.provider, status.account_key)
+                for status in session_repository.list_session_statuses()
                 if config.is_collector_provider(status.provider)]
     except AuditDatabaseUnavailableError as error:
         logger.warning('[ai credit collect] skipped : %s', error)
@@ -107,24 +125,35 @@ def run_collection() -> list:
         _collection_lock.release()
 
 
-def collect_provider(provider_code: str) -> dict:
+def collect_session(provider_code: str, account_key: int) -> dict:
     """세션 복호화 > 브라우저로 읽기 > 갱신된 세션 저장 > 장부 반영 > 결과 기록 (실패도 상태로 남김)"""
     try:
         secret = _require_secret()
-        stored_session = session_repository.find_session(provider_code)
+        stored_session = session_repository.find_session(provider_code, account_key)
         if stored_session is None:
             raise CollectorSessionNotFoundError(provider_code)
         storage_state = json.loads(cipher.decrypt_secret_text(
             stored_session.encrypted_storage_state, stored_session.encryption_scheme, secret))
         balances, refreshed_state = browser_client.collect_balances(provider_code, storage_state)
-        _save_refreshed_session(provider_code, refreshed_state, secret)
+        _save_refreshed_session(provider_code, account_key, refreshed_state, secret)
         recorded_count = _record_balances(provider_code, balances)
     except browser_client.CollectorLoginRequiredError:
-        return _mark_result(provider_code, session_repository.STATUS_LOGIN_REQUIRED, 'session expired')
-    except Exception as error:  # 수집 1건 실패가 다른 제공자·주기 실행을 막지 않게 기록만
-        return _mark_result(provider_code, session_repository.STATUS_FAILED, type(error).__name__)
-    logger.info('[ai credit collect] ok : provider=%s accounts=%s', provider_code, recorded_count)
-    return _mark_result(provider_code, session_repository.STATUS_OK)
+        return _mark_result(provider_code, account_key, session_repository.STATUS_LOGIN_REQUIRED, 'session expired')
+    except Exception as error:  # 수집 1건 실패가 다른 계정·주기 실행을 막지 않게 기록만
+        return _mark_result(provider_code, account_key, session_repository.STATUS_FAILED, type(error).__name__)
+    logger.info('[ai credit collect] ok : provider=%s account=%s recorded=%s',
+                provider_code, account_key, recorded_count)
+    # 조직 목록을 읽었는데 선불 조직이 없으면 '크레딧 없음'
+    return _mark_result(provider_code, account_key, session_repository.STATUS_OK, has_prepaid_credit=bool(balances))
+
+
+def list_accounts_to_log_in_again(results: list) -> list:
+    """수집 결과 > 지금 스스로 로그인할 계정 (만료 + 등록 계정 + 오늘 처음)"""
+    return [result['account_key'] for result in results
+            if result['status'] == session_repository.STATUS_LOGIN_REQUIRED
+            and result['provider'] == config.AUTO_LOGIN_PROVIDER
+            and result['account_key'] != session_repository.NO_ACCOUNT_KEY
+            and session_repository.claim_auto_login(result['provider'], result['account_key'])]
 
 
 def _record_balances(provider_code: str, balances: list) -> int:
@@ -138,24 +167,26 @@ def _record_balances(provider_code: str, balances: list) -> int:
     return recorded_count
 
 
-def _save_refreshed_session(provider_code: str, refreshed_state: dict, secret: str):
+def _save_refreshed_session(provider_code: str, account_key: int, refreshed_state: dict, secret: str):
     """브라우저가 갱신한 쿠키를 다시 저장 (만료 연장), 허용 도메인 쿠키가 없으면 기존 세션 유지"""
     try:
         provider_state = filter_storage_state(provider_code, refreshed_state)
     except CollectorValidationError:
         return
-    session_repository.save_refreshed_session(provider_code, _encrypt_storage_state(provider_state, secret),
-                                              cipher.ENCRYPTION_SCHEME)
+    session_repository.save_refreshed_session(provider_code, account_key,
+                                              _encrypt_storage_state(provider_state, secret), cipher.ENCRYPTION_SCHEME)
 
 
-def _mark_result(provider_code: str, status: str, last_error: str = '') -> dict:
+def _mark_result(provider_code: str, account_key: int, status: str, last_error: str = '',
+                 has_prepaid_credit: bool = None) -> dict:
     if status != session_repository.STATUS_OK:
-        logger.warning('[ai credit collect] %s : provider=%s %s', status, provider_code, last_error)
+        logger.warning('[ai credit collect] %s : provider=%s account=%s %s',
+                       status, provider_code, account_key, last_error)
     try:
-        session_repository.mark_collection_result(provider_code, status, last_error)
+        session_repository.mark_collection_result(provider_code, account_key, status, last_error, has_prepaid_credit)
     except AuditDatabaseUnavailableError as error:
         logger.warning('[ai credit collect] result not saved : provider=%s %s', provider_code, error)
-    return {'provider': provider_code, 'status': status, 'last_error': last_error}
+    return {'provider': provider_code, 'account_key': account_key, 'status': status, 'last_error': last_error}
 
 
 def _encrypt_storage_state(provider_state: dict, secret: str) -> bytes:
@@ -182,19 +213,30 @@ def _require_collector_provider(provider_code):
         raise CollectorValidationError('invalid_provider')
 
 
-def _to_provider_status_response(provider_code: str, status) -> dict:
-    """제공자 상태 > API 응답 (세션 내용 없음)"""
+def _to_row_response(provider_code: str, account_key: int, account_label: str, status) -> dict:
+    """줄 상태 > API 응답 (세션 내용·메일 주소 없음)"""
     def to_iso_text(moment):
         return moment.isoformat() if moment else None
     return {
         'provider': provider_code, 'provider_label': find_provider(provider_code)['label'],
+        'account_id': account_key, 'account_label': account_label,
+        'can_log_in': provider_code == config.AUTO_LOGIN_PROVIDER and account_key != session_repository.NO_ACCOUNT_KEY,
         'has_session': status is not None,
         'status': status.status if status else None,
+        'has_prepaid_credit': status.has_prepaid_credit if status else None,
         'last_error': status.last_error if status else '',
         'last_attempted_at': to_iso_text(status.last_attempted_at) if status else None,
         'last_collected_at': to_iso_text(status.last_collected_at) if status else None,
         'uploaded_at': to_iso_text(status.uploaded_at) if status else None,
     }
+
+
+def _log_in_again(results: list):
+    """만료된 계정의 로그인 작업 시작 (로그인 서비스가 이 모듈을 쓰므로 여기서 늦게 불러옴)"""
+    from service import ai_credit_login_service as login_service
+
+    for account_key in list_accounts_to_log_in_again(results):
+        login_service.start_login(account_key)
 
 
 def start_ai_credit_collection() -> threading.Thread:
@@ -206,7 +248,7 @@ def start_ai_credit_collection() -> threading.Thread:
         while not stop_event.wait(wait_seconds):
             wait_seconds = config.COLLECT_INTERVAL_SECONDS
             try:
-                run_collection()
+                _log_in_again(run_collection())
             except Exception as error:  # 예외는 기록만 하고 다음 주기 계속
                 logger.warning('[ai credit collect] scheduler error : %s', type(error).__name__)
 

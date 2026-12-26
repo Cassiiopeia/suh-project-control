@@ -24,6 +24,17 @@ PAGE_SETTLE_MILLISECONDS = 5000
 # OpenAI 재진입(기억된 계정 버튼 > 로그인 응답) 최대 대기 (초)
 OPENAI_LOGIN_WAIT_SECONDS = 45
 
+# 서버가 메일 링크로 스스로 로그인할 수 있는 제공자 (Claude 로그인 계정의 앱 비밀번호를 씀)
+AUTO_LOGIN_PROVIDER = 'anthropic'
+ANTHROPIC_LOGIN_URL = 'https://platform.claude.com/login'
+# 로그인 메일을 기다리는 최대 시간 (초)
+LOGIN_MAIL_WAIT_SECONDS = 180
+LOGIN_MAIL_POLL_SECONDS = 5
+# 서버와 메일 서버의 시계 차이 허용 (초)
+LOGIN_MAIL_CLOCK_SKEW_SECONDS = 30
+# 링크를 연 뒤 콘솔 화면이 뜨기를 기다리는 시간 (밀리초)
+LOGIN_COMPLETE_TIMEOUT_MILLISECONDS = 60000
+
 # .env: 세션 암호화 비밀 문구 (없으면 Claude 로그인 계정 비밀 문구 CLAUDE_LOGIN_ACCOUNT_SECRET 를 같이 씀)
 ENV_SESSION_SECRET = 'AI_CREDIT_SESSION_SECRET'
 
