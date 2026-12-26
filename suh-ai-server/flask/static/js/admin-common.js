@@ -2,30 +2,15 @@
 (function () {
   const KEY_STORAGE = 'suh_admin_api_key';
 
+  /* 키 입력 창(admin-key-modal.js)이 같은 저장 키를 씀 */
+  window.API_KEY_STORAGE = KEY_STORAGE;
+
   function getApiKey() {
     return localStorage.getItem(KEY_STORAGE) || '';
   }
 
   /* 브라우저에 저장된 관리자 키 (SSH 키 보관함 암호화에 사용, ssh-key-vault-flow.js) */
   window.getAdminApiKey = getApiKey;
-
-  function showKeyModal() {
-    document.getElementById('api-key-modal').showModal();
-  }
-
-  window.saveApiKey = function () {
-    const input = document.getElementById('api-key-input');
-    if (input.value.trim()) {
-      localStorage.setItem(KEY_STORAGE, input.value.trim());
-      document.getElementById('api-key-modal').close();
-      window.location.reload();
-    }
-  };
-
-  window.resetApiKey = function () {
-    localStorage.removeItem(KEY_STORAGE);
-    showKeyModal();
-  };
 
   /* 상대경로 전용 fetch — 401이면 키 재입력 modal */
   window.apiFetch = async function (path, options = {}) {
@@ -35,7 +20,7 @@
     });
     const resp = await fetch(path, Object.assign({}, options, { headers }));
     if (resp.status === 401) {
-      showKeyModal();
+      window.openApiKeyModal(getApiKey() ? 'stored' : null);
       throw new Error('Unauthorized - API Key required');
     }
     return resp;
@@ -228,6 +213,6 @@
   };
 
   document.addEventListener('DOMContentLoaded', function () {
-    if (!getApiKey()) showKeyModal();
+    if (!getApiKey()) window.openApiKeyModal();
   });
 })();

@@ -28,6 +28,12 @@ def _inject_asset_helper():
     return {'asset': asset}
 
 
+@admin_bp.route('/key-check', methods=['GET'])
+def check_admin_key():
+    """키 입력 창의 확인용: 관리자 키만 여기까지 옴 (키 검사는 nginx, /admin 아래는 공개라 밖에 둠)"""
+    return '', 204
+
+
 @admin_bp.route('/admin', methods=['GET'])
 def dashboard():
     """관리 허브 대시보드"""
