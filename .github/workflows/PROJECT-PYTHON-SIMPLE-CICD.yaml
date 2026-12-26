@@ -187,6 +187,7 @@ jobs:
       - name: Deploy
         uses: appleboy/ssh-action@v1.0.3
         env:
+          BRANCH_REF: ${{ github.ref_name }}
           SSH_AUTH_METHOD: ${{ env.SSH_AUTH_METHOD }}
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -196,7 +197,7 @@ jobs:
           port: ${{ env.SSH_PORT }}
           command_timeout: ${{ env.SSH_COMMAND_TIMEOUT }}
           timeout: ${{ env.SSH_CONNECTION_TIMEOUT }}
-          envs: SSH_AUTH_METHOD
+          envs: SSH_AUTH_METHOD,BRANCH_REF
           script: |
             set -e
 
@@ -219,7 +220,7 @@ jobs:
             echo "🔐 SSH 인증 방식: ${SSH_AUTH_METHOD}"
 
             # GitHub에서 전달받은 브랜치명
-            BRANCH=${{ github.ref_name }}
+            BRANCH="${BRANCH_REF}"
 
             # 프로젝트 설정
             PROJECT_NAME="${{ env.PROJECT_NAME }}"

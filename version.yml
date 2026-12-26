@@ -44,18 +44,22 @@ metadata:
   last_updated: "2026-12-25 07:42:13"
   last_updated_by: "Cassiiopeia"
   default_branch: "main"
-  deploy_branch: "develop"
+  development_branch: "develop"
+  deploy_branch: "develop"   # development_branch 의 구 이름 — 구버전 스킬용으로 같은 값 유지
   integrated_from: "projectops"
   integration_date: "2026-07-13"
   template:
     source: "projectops"
-    version: "4.2.14"
+    version: "4.211.0"
+    full_version: "4.2.14"
     integrated_date: "2026-07-13"
-    last_update_date: "2026-07-13"
+    last_update_date: "2026-12-26"
     options:
       # 코드 PR 에 code-consult 기록이 없으면 merge-pr 가 병합하지 않음
       merge_gate:
         code_consult: true
+      # 커밋 종류로 minor/major 를 올리지 않고 항상 patch (갱신 전 동작 유지)
+      semver_auto: false
       intent: "app"   # 프로젝트 성격(app/library/both/none/manual) — 배포 질문 유도 기준
       deploy: "docker-ssh"
       publish: []

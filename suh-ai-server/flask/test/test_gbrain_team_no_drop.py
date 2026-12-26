@@ -13,7 +13,7 @@ FLASK_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 TEAM_FLOW_FILES = [
     'service/gbrain_team_brain_service.py', 'service/gbrain_team_database_steps.py',
     'service/gbrain_team_database_repair.py', 'service/gbrain_team_dry_run.py', 'service/gbrain_team_errors.py',
-    'service/gbrain_team_provisioner.py', 'service/gbrain_team_registry.py', 'service/ai_db/pg_team_brain_client.py',
+    'service/gbrain_team_create_jobs.py', 'service/gbrain_team_provisioner.py', 'service/gbrain_team_registry.py', 'service/ai_db/pg_team_brain_client.py',
     'router/gbrain_team_router.py',
 ]
 # 삭제 문장·호출 (대소문자 무시)

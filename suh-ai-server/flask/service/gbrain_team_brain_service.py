@@ -32,10 +32,22 @@ SYNC_TUNNEL_LOCAL_PORT = 15433
 class _CreateRun:
     """만들기 1회 진행 상태: 끝난 단계, 지금 단계, 새 쓰기 계정 비번(있으면)"""
 
-    def __init__(self):
+    def __init__(self, on_progress=None):
         self.steps = {}
-        self.step = 'validate'
         self.created_password = None
+        self._on_progress = on_progress
+        self._step = 'validate'
+
+    @property
+    def step(self):
+        return self._step
+
+    @step.setter
+    def step(self, name):
+        # 단계가 바뀔 때마다 알림 (화면 진행 표시, #234)
+        self._step = name
+        if self._on_progress:
+            self._on_progress(name, self.steps)
 
 
 class GbrainTeamBrainService:
@@ -83,9 +95,9 @@ class GbrainTeamBrainService:
         return {'is_healthy': not unhealthy_projects, 'unhealthy_projects': unhealthy_projects}
 
     # ---------- 만들기 ----------
-    def create_team_brain(self, project, writer_password=None) -> dict:
+    def create_team_brain(self, project, writer_password=None, on_progress=None) -> dict:
         """만들기 흐름 전체 > {brain, steps, writer_secret(새 계정일 때만)}, 실패는 단계·다음 할 일을 붙여 재발생"""
-        run = _CreateRun()
+        run = _CreateRun(on_progress)
         try:
             self._validate_project(project)
             return self._create(project, writer_password, run)
@@ -97,6 +109,10 @@ class GbrainTeamBrainService:
             unexpected = GbrainServerError(f'{run.step} 단계에서 예상하지 못한 오류가 났어요 ({type(error).__name__})',
                                            'team_create_unexpected', 500)
             raise self._attach_run_context(unexpected, project, run) from error
+
+    def validate_project(self, project) -> None:
+        """백그라운드 작업을 시작하기 전에 키 형식을 바로 알림"""
+        self._validate_project(project)
 
     def plan_team_brain(self, project, writer_password=None) -> dict:
         """dry_run: 아무것도 바꾸지 않고 계획만 (실패도 같은 응답 모양)"""
