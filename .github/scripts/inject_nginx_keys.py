@@ -35,8 +35,6 @@ def to_trust_directive(address: str) -> str:
 def inject(conf: str, ai_keys: list, admin_keys: list, trusted_proxies: list) -> str:
     if not ai_keys or not admin_keys:
         raise ValueError('OLLAMA_API_KEY_LIST and ADMIN_API_KEY_LIST secrets are both required')
-    if set(ai_keys) & set(admin_keys):
-        raise ValueError('ADMIN_API_KEY_LIST must not reuse a key from OLLAMA_API_KEY_LIST')
     for placeholder, keys in (('{{OLLAMA_API_KEY_LIST}}', ai_keys), ('{{ADMIN_API_KEY_LIST}}', admin_keys)):
         if placeholder not in conf:
             raise ValueError(f'{placeholder} not found in nginx.conf')
@@ -57,6 +55,11 @@ def main(path: str) -> int:
     except ValueError as error:
         print(f'::error::{error}')
         return 1
+    # 소유자가 한 키로 AI 호출과 관리를 함께 쓰기로 함 (#308): 막지 않고 겹친 개수만 알림
+    shared_count = len(set(ai_keys) & set(admin_keys))
+    if shared_count:
+        print(f'::warning::{shared_count} key(s) in ADMIN_API_KEY_LIST also open AI call routes: '
+              'every caller holding that key has admin access')
     with open(path, 'w', encoding='utf-8', newline='') as target:
         target.write(conf)
     print(f'[SUCCESS] API keys injected (ai={len(ai_keys)}, admin={len(admin_keys)}, trusted proxies={len(trusted_proxies)})')
