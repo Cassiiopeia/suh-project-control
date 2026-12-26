@@ -78,26 +78,73 @@ class CollectedBalance:
     has_credit_history: bool
 
 
-def collect_balances(provider_code: str, storage_state: dict):
-    """세션으로 브라우저 열기 > 제공자별 읽기 > (잔액 목록, 브라우저가 갱신한 세션)"""
-    from playwright.sync_api import Error as PlaywrightError, sync_playwright
+class SharedBrowser:
+    """수집 1회에 브라우저 1개: 처음 필요할 때 열고, close() 로 바로 닫음 (연 스레드에서만 씀)"""
+
+    def __init__(self):
+        self._playwright = None
+        self._browser = None
+        self._user_agent = None
+
+    def new_context(self, storage_state: dict):
+        """이 세션 전용 컨텍스트 (큰 자원·분석 요청 차단, 서비스 워커가 차단을 우회하지 않게 막음)"""
+        if self._browser is None:
+            self._start()
+        context = self._browser.new_context(storage_state=storage_state, user_agent=self._user_agent,
+                                            locale=BROWSER_LOCALE, service_workers='block')
+        context.route('**/*', _block_unneeded_requests)
+        return context
+
+    def _start(self):
+        from playwright.sync_api import sync_playwright
+
+        self._playwright = sync_playwright().start()
+        self._browser = self._playwright.chromium.launch(headless=True, channel=NEW_HEADLESS_CHANNEL,
+                                                         args=BROWSER_LAUNCH_ARGS)
+        self._user_agent = to_regular_chrome_user_agent(self._browser.new_page().evaluate('navigator.userAgent'))
+
+    def close(self):
+        try:
+            if self._browser is not None:
+                self._browser.close()
+            if self._playwright is not None:
+                self._playwright.stop()
+        finally:
+            self._browser = self._playwright = None
+
+
+def is_needed_request(address: str, resource_type: str) -> bool:
+    host = urlsplit(address).hostname or ''
+    is_analytics = any(host == suffix or host.endswith('.' + suffix) for suffix in config.BLOCKED_HOST_SUFFIXES)
+    return resource_type not in config.BLOCKED_RESOURCE_TYPES and not is_analytics
+
+
+def _block_unneeded_requests(route):
+    if is_needed_request(route.request.url, route.request.resource_type):
+        route.continue_()
+    else:
+        route.abort()
+
+
+def collect_balances(provider_code: str, storage_state: dict, browser: SharedBrowser = None):
+    """세션으로 컨텍스트 열기 > 제공자별 읽기 > (잔액 목록, 브라우저가 갱신한 세션)
+    browser 를 주면 그 브라우저를 같이 쓰고 닫지 않음"""
+    from playwright.sync_api import Error as PlaywrightError
 
     read_balances = BALANCE_READERS[provider_code]
+    owned_browser = browser or SharedBrowser()
     try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True, channel=NEW_HEADLESS_CHANNEL,
-                                                 args=BROWSER_LAUNCH_ARGS)
-            try:
-                user_agent = to_regular_chrome_user_agent(browser.new_page().evaluate('navigator.userAgent'))
-                # 요청 차단(route)이 서비스 워커에 우회되지 않게 워커를 막음
-                context = browser.new_context(storage_state=storage_state, user_agent=user_agent,
-                                              locale=BROWSER_LOCALE, service_workers='block')
-                balances = read_balances(context.new_page())
-                return balances, context.storage_state()
-            finally:
-                browser.close()
+        context = owned_browser.new_context(storage_state)
+        try:
+            balances = read_balances(context.new_page())
+            return balances, context.storage_state()
+        finally:
+            context.close()
     except PlaywrightError as error:
         raise CollectorBrowserError(f'browser failed: {type(error).__name__}') from error
+    finally:
+        if browser is None:
+            owned_browser.close()
 
 
 def read_anthropic_balances(page) -> list:
