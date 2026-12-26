@@ -1,27 +1,32 @@
 #!/usr/bin/env python3
-"""changelog provider 공통 헬퍼 (#455) — stdlib 전용.
+"""Shared helpers for changelog providers (#455) — stdlib only.
 
-모든 provider는 같은 계약을 따른다:
-  입력: 환경변수 (COMMIT_RANGE 등)
-  출력: 성공 시 cwd에 pr_body.md(Summary by CodeRabbit 고정 구조) + stdout `PROVIDER=<name>` + exit 0
-        실패 시 stderr 사유 + exit 1 (ladder가 다음 단계로 폴백)
+Every provider follows the same contract:
+  input: env vars (COMMIT_RANGE, etc.)
+  output: on success pr_body.md in cwd (our release-notes block, release_notes.py) + stdout `PROVIDER=<name>` + exit 0
+        on failure the reason on stderr + exit 1 (the ladder falls back to the next step)
 """
+import os
 import re
 import subprocess
 import sys
 
-HEADER = "<!-- This is an auto-generated comment: release notes by coderabbit.ai -->"
-FOOTER = "<!-- end of auto-generated comment: release notes by coderabbit.ai -->"
+# The catalog is one level above the script folder — set the path so imports work when a provider runs directly
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from i18n.messages import resolve_language, t  # noqa: E402
+import release_notes  # noqa: E402
 
-# 커밋 제목 prefix → 릴리스 노트 섹션
-SECTION_ORDER = [
-    ("feat", "새 기능"),
-    ("fix", "버그 수정"),
-    ("improve", "개선"),
-    ("docs", "문서"),
-    ("etc", "기타"),
-]
-_PREFIX_RE = re.compile(r"^(feat|fix|refactor|docs|chore|style|test|perf|ci|build|revert)(\([^)]*\))?:")
+# Release-notes section order. Display names come from the catalog in the repo language
+SECTION_ORDER = ["feat", "fix", "improve", "docs", "etc"]
+# Rules for extracting the type from a commit subject — both conventions are recognized.
+#   tier-1: "title : feat : text"     <- projectops standard (type in the middle)
+#   tier-2: "feat: text"              <- Conventional Commits
+# tier-1 is checked first. The tier-2 regex looks only at line start, so it missed tier-1 entirely,
+# and commits following our own convention all fell into "other".
+# Uses the same criteria as changelog_manager.classify_bump_level().
+_TYPES = "feat|fix|refactor|docs|chore|style|test|perf|ci|build|revert"
+_TIER1_RE = re.compile(rf"^(?P<title>.+?)\s:\s*(?P<type>{_TYPES})!?\s*:\s*(?P<body>.+)$", re.IGNORECASE)
+_TIER2_RE = re.compile(rf"^(?P<type>{_TYPES})(?:\([^)]*\))?!?:\s*(?P<body>.+)$", re.IGNORECASE)
 _PREFIX_TO_SECTION = {
     "feat": "feat", "fix": "fix",
     "refactor": "improve", "style": "improve", "perf": "improve",
@@ -29,8 +34,40 @@ _PREFIX_TO_SECTION = {
 }
 
 
+def parse_commit(line):
+    """Commit subject -> (section key, text shown to users). No match -> ("etc", original)."""
+    m = _TIER1_RE.match(line) or _TIER2_RE.match(line)
+    if not m:
+        return "etc", _strip_noise(line) or line.strip()
+    section = _PREFIX_TO_SECTION.get(m.group("type").lower(), "etc")
+    return section, (_strip_noise(m.group("body")) or line.strip())
+
+
+def _strip_noise(text):
+    """Remove issue numbers (#123) and URLs, then tidy spaces — tokens meaningless to users."""
+    s = re.sub(r"https?://\S+", "", text)
+    s = re.sub(r"#[0-9]+", "", s)
+    return re.sub(r" {2,}", " ", s).strip()
+
+
+# Last-resort default when the release PR base is unknown
+DEFAULT_RELEASE_BASE = "main"
+
+
+def release_commit_range():
+    """Release-notes commit range: COMMIT_RANGE > origin/<PR base>..HEAD > origin/main..HEAD (#1114)
+
+    Actions sets GITHUB_BASE_REF on pull_request(_target) events. Keeps the range non-empty in repos whose base is not main.
+    """
+    explicit = os.environ.get("COMMIT_RANGE", "").strip()
+    if explicit:
+        return explicit
+    base = os.environ.get("GITHUB_BASE_REF", "").strip() or DEFAULT_RELEASE_BASE
+    return f"origin/{base}..HEAD"
+
+
 def collect_commits(range_expr, limit=60, fallback_count=30):
-    """지정 range의 커밋 제목 수집([skip ci] 제외). 비면 최근 커밋으로 폴백."""
+    """Collect commit subjects in the range (version bot commits excluded). Empty -> fall back to recent commits."""
     def _log(args):
         try:
             out = subprocess.run(
@@ -39,7 +76,8 @@ def collect_commits(range_expr, limit=60, fallback_count=30):
             )
             if out.returncode != 0:
                 return []
-            return [s for s in out.stdout.splitlines() if s.strip() and "[skip ci]" not in s]
+            return [s for s in out.stdout.splitlines() if s.strip() and "[skip ci]" not in s and "[flow-back]" not in s
+                    and not s.strip().startswith("Merge ")]  # same criteria as the bump decision
         except OSError:
             return []
 
@@ -50,27 +88,24 @@ def collect_commits(range_expr, limit=60, fallback_count=30):
 
 
 def clean_message(line):
-    """prefix·이슈번호(#123)·URL 제거, 공백 정리."""
-    msg = _PREFIX_RE.sub("", line)
-    msg = re.sub(r"#[0-9]+", "", msg)
-    msg = re.sub(r"https?://\S+", "", msg)
-    msg = re.sub(r" {2,}", " ", msg).strip()
-    return msg or line.strip()
+    """Return only the body of a commit subject with type prefix, issue numbers and URLs removed."""
+    return parse_commit(line)[1]
 
 
 def classify(commits):
-    """커밋 제목들을 섹션별로 분류해 {섹션key: [메시지…]} 반환."""
-    sections = {key: [] for key, _ in SECTION_ORDER}
+    """Group commit subjects by section: {section key: [messages...]}."""
+    sections = {key: [] for key in SECTION_ORDER}
     for line in commits:
-        m = _PREFIX_RE.match(line)
-        key = _PREFIX_TO_SECTION.get(m.group(1), "etc") if m else "etc"
-        sections[key].append(clean_message(line))
+        key, message = parse_commit(line)
+        sections[key].append(message)
     return sections
 
 
-def sections_to_markdown(sections):
+def sections_to_markdown(sections, lang=None):
+    lang = lang or resolve_language()
     parts = []
-    for key, title in SECTION_ORDER:
+    for key in SECTION_ORDER:
+        title = t(f"release_notes.section.{key}", lang)
         items = sections.get(key) or []
         if not items:
             continue
@@ -80,17 +115,17 @@ def sections_to_markdown(sections):
     return "\n".join(parts).rstrip("\n")
 
 
-def write_pr_body(content, path="pr_body.md"):
-    """Summary by CodeRabbit 고정 구조로 감싸 pr_body.md 저장 — changelog_manager.py 파싱 계약."""
-    body = "\n".join([
-        HEADER, "",
-        "## Summary by CodeRabbit", "",
-        "## 릴리스 노트", "",
-        content, "",
-        FOOTER, "",
-    ])
+def empty_notes(lang=None):
+    """Fallback body when no commits were collected."""
+    lang = lang or resolve_language()
+    return f"* **{t('release_notes.section.etc', lang)}**\n  * {t('release_notes.empty', lang)}"
+
+
+def write_pr_body(content, path="pr_body.md", lang=None):
+    """Save the notes as our release-notes block (release_notes.py owns the markers); headings follow the language."""
+    lang = lang or resolve_language()
     with open(path, "w", encoding="utf-8") as f:
-        f.write(body)
+        f.write(release_notes.block(content, t("release_notes.heading", lang)) + "\n")
 
 
 def fail(reason):
