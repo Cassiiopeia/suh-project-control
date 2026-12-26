@@ -4,6 +4,7 @@ Gmail Claude 로그인 메일 조회: IMAP 읽기 전용 > 새 매직링크 메�
 """
 import email
 import email.utils
+from email.header import decode_header, make_header
 import html as html_entities
 import imaplib
 import logging
@@ -21,6 +22,12 @@ LOGIN_MAIL_SENDER_DOMAINS = ("anthropic.com", "claude.com")
 MAGIC_LINK_PATTERN = re.compile(r'href=["\'](https://claude\.ai/magic-link[^"\'#\s]*#[^"\'\s]+)["\']')
 # Claude Console(platform.claude.com) 로그인 메일의 링크 (2026-12-27 실제 메일로 확인)
 CONSOLE_MAGIC_LINK_PATTERN = re.compile(r'href=["\'](https://platform\.claude\.com/magic-link[^"\'#\s]*#[^"\'\s]+)["\']')
+# OpenAI 일회용 로그인 코드 메일 (2026-12-27 실제 메일로 확인: 제목에 코드 없음, 본문에 6자리)
+OPENAI_MAIL_SENDER_DOMAIN = "openai.com"
+OPENAI_CODE_SUBJECT_PATTERN = re.compile(r"code|코드", re.IGNORECASE)
+# 앞의 '#' 은 색상값이라 제외
+LOGIN_CODE_PATTERN = re.compile(r"(?<![\d#])(\d{6})(?!\d)")
+HTML_MARKUP_PATTERN = re.compile(r"<style.*?</style>|<[^>]+>", re.DOTALL | re.IGNORECASE)
 # 인식 실패 로그용 claude.ai 링크 (토큰 제외 경로만)
 CLAUDE_LINK_PATH_PATTERN = re.compile(r'href=["\']https://claude\.ai(/[^"\'#?\s]*)')
 # 최신 메일부터 확인할 개수 (claude.com 마케팅 메일 섞임 대비)
@@ -41,6 +48,13 @@ class MagicLinkMail:
     message_id: str
     received_at: datetime
     magic_link: str
+
+
+@dataclass
+class LoginCodeMail:
+    message_id: str
+    received_at: datetime
+    code: str
 
 
 def extract_magic_link(html: str, link_pattern=MAGIC_LINK_PATTERN):
@@ -77,7 +91,23 @@ def verify_login(address, app_password, imap_factory=imaplib.IMAP4_SSL):
 def find_new_magic_link_mail(address, app_password, accept_after: datetime,
                              processed_message_ids: set, imap_factory=imaplib.IMAP4_SSL,
                              link_pattern=MAGIC_LINK_PATTERN):
-    """accept_after 이후 수신 + 미처리 메일 중 최신 1건 (없으면 None)"""
+    """accept_after 이후 수신 + 미처리 로그인 메일 중 최신 1건 (없으면 None)"""
+    return _find_newest_mail(
+        address, app_password, accept_after, processed_message_ids, _build_sender_criteria(),
+        lambda message, message_id, received_at: _to_magic_link_mail(message, message_id, received_at, link_pattern),
+        imap_factory)
+
+
+def find_new_login_code_mail(address, app_password, accept_after: datetime, processed_message_ids: set,
+                             imap_factory=imaplib.IMAP4_SSL):
+    """accept_after 이후에 온 OpenAI 일회용 로그인 코드 메일 1건 (없으면 None)"""
+    return _find_newest_mail(address, app_password, accept_after, processed_message_ids,
+                             ["FROM", OPENAI_MAIL_SENDER_DOMAIN], _to_login_code_mail, imap_factory)
+
+
+def _find_newest_mail(address, app_password, accept_after, processed_message_ids, sender_criteria, to_mail,
+                      imap_factory):
+    """받은편지함 읽기 전용 > 보낸 곳·시각으로 거른 최신 메일부터 > to_mail 이 처음 알아본 1건"""
     try:
         mailbox = imap_factory(GMAIL_IMAP_HOST, timeout=IMAP_TIMEOUT_SECONDS)
         mailbox.login(address, app_password)
@@ -87,7 +117,7 @@ def find_new_magic_link_mail(address, app_password, accept_after: datetime,
         mailbox.select("INBOX", readonly=True)
         # SINCE 는 날짜 단위·시간대 불확실 > 하루 앞당김 (정확한 비교는 received_at)
         since_date = (accept_after - timedelta(days=1)).strftime("%d-%b-%Y")
-        mail_ids = mailbox.search(None, *_build_sender_criteria(), "SINCE", since_date)[1][0].split()
+        mail_ids = mailbox.search(None, *sender_criteria, "SINCE", since_date)[1][0].split()
         for mail_id in reversed(mail_ids[-RECENT_MAIL_COUNT:]):
             message = email.message_from_bytes(mailbox.fetch(mail_id, "(BODY.PEEK[])")[1][0][1])
             # Message-ID 없으면 IMAP id 로 대체
@@ -95,7 +125,7 @@ def find_new_magic_link_mail(address, app_password, accept_after: datetime,
             received_at = email.utils.parsedate_to_datetime(message["Date"])
             if message_id in processed_message_ids or received_at < accept_after:
                 continue
-            mail = _to_magic_link_mail(message, message_id, received_at, link_pattern)
+            mail = to_mail(message, message_id, received_at)
             if mail is not None:
                 return mail
         return None
@@ -107,6 +137,17 @@ def find_new_magic_link_mail(address, app_password, accept_after: datetime,
         except (imaplib.IMAP4.error, OSError):
             pass
 
+
+def _to_login_code_mail(message, message_id, received_at):
+    """제목이 로그인 코드 메일 > 제목이나 본문의 6자리 숫자"""
+    subject = str(make_header(decode_header(message["Subject"] or "")))
+    if not OPENAI_CODE_SUBJECT_PATTERN.search(subject):
+        return None
+    bodies = " ".join(part.get_payload(decode=True).decode(errors="ignore") for part in message.walk()
+                      if part.get_content_type() in ("text/plain", "text/html"))
+    visible_text = HTML_MARKUP_PATTERN.sub(" ", bodies)
+    found = LOGIN_CODE_PATTERN.search(subject) or LOGIN_CODE_PATTERN.search(visible_text)
+    return LoginCodeMail(message_id, received_at, found.group(1)) if found else None
 
 def _build_sender_criteria():
     """발신 도메인 n개 > IMAP 검색 조건 (OR FROM a FROM b)"""
