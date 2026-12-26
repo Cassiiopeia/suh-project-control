@@ -4,6 +4,8 @@ from decimal import Decimal
 
 import pytest
 
+from service import ai_credit_collector_browser_client as browser_client
+from service import ai_credit_collector_http_client as http_client
 from service import ai_credit_service as service
 from service.ai_credit_repository import AiCreditAccount, DuplicateAiCreditAccountError
 
@@ -79,3 +81,34 @@ def test_two_manual_accounts_are_not_guessed(ledger):
     account = collect('org-a', '5')
     assert account['id'] == 3
     assert ledger.accounts[1].external_account_id is None and ledger.accounts[2].external_account_id is None
+
+
+def test_set_cookie_expiry_is_applied_and_deletion_is_ignored():
+    """만료: Max-Age 우선, 삭제용 지난 만료는 저장된 값을 덮지 않음 (#351)"""
+    now = 1_000_000.0
+    state = {'cookies': [{'name': 'session', 'value': 'old', 'domain': '.claude.com', 'expires': now + 10}]}
+    cookie = state['cookies'][0]
+    http_client.apply_set_cookies(state, 'platform.claude.com', [
+        'session=new; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; Secure'], now)
+    assert (cookie['value'], cookie['expires']) == ('new', now + 3600)
+    http_client.apply_set_cookies(state, 'platform.claude.com', [
+        'session=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'session=deleted; Max-Age=0'], now)
+    assert (cookie['value'], cookie['expires']) == ('new', now + 3600)
+
+
+def test_browser_close_failure_still_stops_driver():
+    """browser.close() 가 실패해도 드라이버를 멈추고 예외를 올리지 않음 (수집 잠금 해제, #351)"""
+    stopped = []
+
+    class FailingBrowser:
+        def close(self):
+            raise RuntimeError('closed already')
+
+    class Driver:
+        def stop(self):
+            stopped.append(True)
+
+    shared = browser_client.SharedBrowser()
+    shared._browser, shared._playwright = FailingBrowser(), Driver()
+    shared.close()
+    assert stopped == [True]

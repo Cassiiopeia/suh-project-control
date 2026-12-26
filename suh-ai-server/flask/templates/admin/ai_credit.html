@@ -29,8 +29,8 @@
         <span class="flex items-center gap-2"><i data-lucide="bot" class="size-5 text-primary"></i>자동 수집</span>
         <button id="collector-run" class="btn btn-primary btn-sm"><i data-lucide="play" class="size-4"></i><span id="collector-run-label">지금 수집</span></button>
       </h2>
-      <p class="text-xs opacity-70">서버가 <span id="collector-interval">-</span>시간마다 결제 화면에서 남은 크레딧을 읽어 옵니다.
-        로그인이 풀리면 "다시 로그인"을 눌러 주세요. Google AI Studio는 하루에 한 번 읽습니다.</p>
+      <p class="text-xs opacity-70">서버가 <span id="collector-interval"></span>시간마다(잔액이 적으면 더 자주) 결제 화면에서 남은 크레딧을 읽어 옵니다.
+        로그인이 풀리면 "다시 로그인"을 눌러 주세요. Google AI Studio는 늘 하루에 한 번 읽습니다.</p>
       <div id="collector-secret-warning" class="alert alert-warning text-sm" hidden>
         <i data-lucide="alert-triangle" class="size-5"></i>
         <span>서버에 세션 암호화 비밀 문구가 없습니다. <span class="font-mono">flask/.env</span> 에
