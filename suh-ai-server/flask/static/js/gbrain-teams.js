@@ -11,6 +11,7 @@
   // 만들기 단계 > 표시 이름, 결과 값 > 문구
   const STEP_LABELS = {
     database: 'DB', database_repair: 'DB 손보기', writer_role: '쓰기 계정', grants: '쓰기 계정 권한', prepare: '브레인 준비',
+    register: '등록(포트)',
     admin_token: '관리자 토큰', config: 'gbrain 설정', service: '서버(서비스)', nginx: '공개 주소', monitoring: '관제소 감시',
   };
   const STEP_RESULT_LABELS = {
@@ -84,35 +85,31 @@
     getElement('team-project').focus();
   }
 
+  // 만들기 시작: 서버가 작업을 받으면 창을 바로 닫고, 진행은 카드에서 (#234)
   async function submitCreateForm(event) {
     event.preventDefault();
     const submitButton = getElement('team-create-submit');
     const errorText = getElement('team-create-error');
     errorText.hidden = true;
     submitButton.disabled = true;
-    submitButton.textContent = '만드는 중이에요... (최대 몇 분)';
     try {
       const response = await apiFetch(API, {
         method: 'POST',
-        body: JSON.stringify({ project: getElement('team-project').value.trim(), writer_password: getElement('team-writer-password').value }),
+        body: JSON.stringify({
+          project: getElement('team-project').value.trim(), writer_password: getElement('team-writer-password').value,
+          background: true,
+        }),
       });
       const responseBody = await readResponseBody(response);
+      if (!response.ok) throw new Error(describeFailure(responseBody, '팀 브레인을 만들지 못했어요'));
       getElement('team-writer-password').value = '';
-      if (!response.ok) {
-        // 중간 실패라도 새 쓰기 계정 비번은 결과 창으로 1번 보여 줌 (다시 받을 수 없음)
-        if (responseBody.writer_secret) openResultModal(responseBody, true);
-        throw new Error(describeFailure(responseBody, '팀 브레인을 만들지 못했어요'));
-      }
       getElement('team-create-modal').close();
-      openResultModal(responseBody, false);
-      showToast(responseBody.brain.project + ' 팀 브레인을 만들었어요', 'success');
+      window.gbrainTeamCreateProgress.show(responseBody.job);
     } catch (error) {
       errorText.textContent = error.message;
       errorText.hidden = false;
     } finally {
       submitButton.disabled = false;
-      submitButton.textContent = '만들기';
-      loadTeams();
     }
   }
 
@@ -168,6 +165,10 @@
     getElement('team-writer-connection-url').value = '';
   }
 
+  // 진행 표시(gbrain-team-create-progress.js)가 같이 씀
+  window.gbrainTeamStepLabels = STEP_LABELS;
+  window.gbrainTeamResult = { open: openResultModal };
+
   /* ---------- 초기화 ---------- */
   document.addEventListener('DOMContentLoaded', function () {
     loadTeams();
@@ -179,5 +180,6 @@
       button.addEventListener('click', function () { getElement('team-create-modal').close(); });
     });
     getElement('team-result-modal').addEventListener('close', clearResultModal);
+    document.addEventListener('gbrain-team-job-finished', loadTeams);
   });
 })();
