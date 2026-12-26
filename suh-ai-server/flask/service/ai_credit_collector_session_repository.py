@@ -94,6 +94,22 @@ def set_login_account(provider: str, account_key: int, login_account_id: int):
         (login_account_id, provider, account_key))
 
 
+def record_run(provider: str, account_key: int, status: str):
+    """수집 시도 1건의 결과와 시각 (세션·금액은 남기지 않음)"""
+    execute_audit_sql('INSERT INTO ai_credit_collector_run (provider, account_key, status) VALUES (%s, %s, %s)',
+                      (provider, account_key, status))
+
+
+def count_login_losses(provider: str, account_key: int, window_days: int) -> int:
+    """최근 기간에 로그인이 풀린 횟수 (연속된 '로그인 필요'는 1번)"""
+    row = execute_audit_sql(
+        'SELECT count(*) FROM (SELECT status, attempted_at, lag(status) OVER (ORDER BY attempted_at) AS previous '
+        f'FROM ai_credit_collector_run WHERE {SESSION_KEY_CONDITION}) AS runs '
+        "WHERE status = %s AND previous IS DISTINCT FROM %s AND attempted_at > now() - interval '1 day' * %s",
+        (provider, account_key, STATUS_LOGIN_REQUIRED, STATUS_LOGIN_REQUIRED, window_days), fetch='one')
+    return row[0]
+
+
 def claim_auto_login(provider: str, account_key: int) -> bool:
     """하루 안에 스스로 로그인한 적이 없을 때만 True (자리를 먼저 잡아 메일이 겹쳐 가지 않게)"""
     row = execute_audit_sql(
