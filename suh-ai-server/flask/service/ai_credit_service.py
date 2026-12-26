@@ -126,6 +126,23 @@ def record_collected_balance(provider: str, external_account_id: str, account_na
     return to_account_response(_require_account(account.id))
 
 
+def find_collected_amount(provider: str, external_account_id: str):
+    """자동 수집이 이어 쓸 항목의 지금 잔액 (없으면 None)"""
+    account = repository.find_account_by_external_id(provider, external_account_id)
+    if account is None:
+        unlinked_accounts = repository.list_unlinked_accounts(provider)
+        account = _find_linkable_account(unlinked_accounts, external_account_id)
+    return account.remaining_amount if account else None
+
+
+def _find_linkable_account(unlinked_accounts: list, external_account_id: str):
+    """직접 기록하던 항목 중 이 조직 것: 결제 화면 주소에 id 가 있는 것 > 하나뿐이면 그것"""
+    for account in unlinked_accounts:
+        if external_account_id in (account.billing_page_url or ''):
+            return account
+    return unlinked_accounts[0] if len(unlinked_accounts) == 1 else None
+
+
 def _resolve_collected_account(provider, external_account_id, account_name, currency_code, can_create_account):
     """연결된 항목 > 없으면 미연결 항목이 1개일 때 그 항목을 연결 > 그것도 아니면 새 항목 추가"""
     account = repository.find_account_by_external_id(provider, external_account_id)
@@ -133,10 +150,10 @@ def _resolve_collected_account(provider, external_account_id, account_name, curr
         return account
     if not can_create_account:
         return None
-    unlinked_accounts = repository.list_unlinked_accounts(provider)
-    if len(unlinked_accounts) == 1:
-        repository.link_external_account(unlinked_accounts[0].id, external_account_id)
-        return unlinked_accounts[0]
+    linkable_account = _find_linkable_account(repository.list_unlinked_accounts(provider), external_account_id)
+    if linkable_account is not None:
+        repository.link_external_account(linkable_account.id, external_account_id)
+        return linkable_account
     return _require_account(_insert_collected_account(provider, external_account_id, account_name, currency_code))
 
 

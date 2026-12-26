@@ -7,6 +7,7 @@ import threading
 from datetime import datetime, timezone
 
 from config import ai_credit_alert_config as config
+from config import ai_credit_collector_config as collector_config
 from config.ai_credit_config import STALE_AFTER_DAYS
 from service import ai_credit_alert_state_repository as state_repository
 from service import ai_credit_collector_service as collector_service
@@ -25,6 +26,7 @@ SCHEDULER_THREAD_NAME = 'ai-credit-alert-scheduler'
 SEVERITY_WARNING = 'warning'
 CONDITION_LOW_BALANCE = 'low'
 CONDITION_STALE = 'stale'
+CONDITION_UNSTABLE_LOGIN = 'unstable'
 # 수집 상태 > 알림 제목 (그 외 상태는 알리지 않음)
 COLLECT_PROBLEM_TITLES = {
     STATUS_LOGIN_REQUIRED: '다시 로그인 필요',
@@ -60,6 +62,10 @@ def _list_current_conditions():
         # 스스로 다시 로그인하는 중이면 결과가 나온 뒤에 알림
         if login_service.is_running(provider['provider'], provider.get('account_id')):
             continue
+        is_unstable = provider.get('login_loss_count', 0) > collector_config.LOGIN_LOSS_ALERT_COUNT
+        yield (f'unstable:{key}', CONDITION_UNSTABLE_LOGIN if is_unstable else None, f'{label} 로그인 유지',
+               (f'[AI 크레딧] {label} 로그인이 자주 풀림',
+                f'{collector_config.LOGIN_LOSS_WINDOW_DAYS}일 안에 {provider.get("login_loss_count", 0)}번 풀렸습니다. 읽는 방식을 바꿔야 합니다.'))
         yield (key, status if title else None, f'{label} 자동 수집',
                (f'[AI 크레딧] {label} {title}', '관리 화면의 자동 수집 상태를 확인해 주세요.'))
 
