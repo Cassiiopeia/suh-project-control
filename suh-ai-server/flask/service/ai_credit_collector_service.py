@@ -262,6 +262,8 @@ def _to_row_response(provider_code: str, account_key: int, account_label: str, s
         'account_id': account_key, 'account_label': account_label,
         'login_account_id': _find_login_account_id(provider_code, account_key, status, login_accounts),
         # 계정 줄, 또는 제공자 한 줄인데 고를 계정이 있음
+        # 로그인 계정을 고르거나 바꿀 수 있는 줄 (계정별 줄은 계정이 정해져 있음)
+        'can_choose_account': provider_code != config.ROW_PER_ACCOUNT_PROVIDER and len(login_accounts) > 1,
         'can_log_in': provider_code in config.LOGIN_PROVIDERS and bool(login_accounts) and (
             provider_code != config.ROW_PER_ACCOUNT_PROVIDER or account_key != session_repository.NO_ACCOUNT_KEY),
         'has_session': status is not None,

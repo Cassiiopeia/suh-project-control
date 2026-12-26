@@ -120,6 +120,15 @@
   <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
 </dialog>
 
+<!-- 처음 로그인할 계정 고르기: 폰은 아래 시트, 넓은 화면은 작은 창 -->
+<dialog id="account-choice-modal" class="modal modal-bottom sm:modal-middle">
+  <div class="modal-box sm:max-w-xs">
+    <h3 class="font-bold break-keep">어느 계정으로 로그인할까요?</h3>
+    <ul id="account-choice-list" class="menu w-full px-0"></ul>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>닫기</button></form>
+</dialog>
+
 <!-- 세션 올리기 창: 로그인된 브라우저에서 내보낸 세션 JSON -->
 <dialog id="session-modal" class="modal">
   <form id="session-form" class="modal-box max-w-xl">
