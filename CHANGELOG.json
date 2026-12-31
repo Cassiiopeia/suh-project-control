@@ -1,14 +1,33 @@
 {
   "metadata": {
-    "lastUpdated": "2026-12-30T08:50:31Z",
-    "currentVersion": "2.0.137",
+    "lastUpdated": "2026-12-31T02:11:29Z",
+    "currentVersion": "2.0.138",
     "projectType": "python",
-    "totalReleases": 119,
+    "totalReleases": 120,
     "projectTypes": [
       "python"
     ]
   },
   "releases": [
+    {
+      "version": "2.0.138",
+      "project_type": "python",
+      "project_types": [
+        "python"
+      ],
+      "date": "2026-12-31",
+      "pr_number": 364,
+      "raw_summary": "## 릴리스 노트\n\n## 버그 수정\n\n- 관제소 발생형 알림을 \"해결\" 뒤 \"다시 열기\"를 누르면 바로 \"자동 해결\"로 돌아가던 문제를 고쳤다 (#362)",
+      "parsed_changes": {
+        "버그_수정": {
+          "title": "버그 수정",
+          "items": [
+            "관제소 발생형 알림을 \"해결\" 뒤 \"다시 열기\"를 누르면 바로 \"자동 해결\"로 돌아가던 문제를 고쳤다 (#362)"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "2.0.137",
       "project_type": "python",
