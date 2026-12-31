@@ -113,6 +113,8 @@ class EventLogStoreMixin:
                     "link_url": row["link_url"], "repeat_count": row["repeat_count"],
                     "is_recovery": is_recovery,
                     "progress_text": recovery_progress_text(row["title"], row["open_count"]) if is_recovery else None,
+                    # 다시 열기(사람이 누름) 시각: 조용해서 자동 해결된 것과 구분 (#362)
+                    "reopened_at": _from_text(row["reopened_at"]) if row["reopened_at"] else None,
                     # 회복 이벤트는 미해결로 세지 않음
                     "is_resolved": is_recovery or row["resolved_at"] is not None}
             else:
@@ -122,24 +124,36 @@ class EventLogStoreMixin:
         # 읽는 시점 판정 (저장값은 그대로, 다시 발생하면 미해결로 돌아옴)
         read_at = now or datetime.now(timezone.utc)
         for group in ordered_groups:
-            group["is_auto_resolved"] = not group["is_resolved"] and is_quiet_enough_to_resolve(
-                group["project_id"], group["title"], group["created_at"], read_at)
+            # 다시 연 뒤로 새 발생(last_seen_at 갱신)이 없으면, 조용한 시간만으로는 다시 자동 해결시키지 않음 (#362)
+            is_reopened_without_new_occurrence = (
+                group["reopened_at"] is not None and group["reopened_at"] >= group["created_at"])
+            group["is_auto_resolved"] = (not group["is_resolved"] and not is_reopened_without_new_occurrence
+                                         and is_quiet_enough_to_resolve(
+                                             group["project_id"], group["title"], group["created_at"], read_at))
             group["is_resolved"] = group["is_resolved"] or group["is_auto_resolved"]
+            group.pop("reopened_at", None)  # 내부 판정용, 응답에는 내보내지 않음
         _annotate_partial_recoveries(ordered_groups)
         return ordered_groups[:limit]
 
-    def set_event_group_resolved(self, event_id: int, resolved_at: datetime | None) -> int:
-        """대표 행과 같은 묶음 전체의 해결 시각 변경 (None = 다시 열기), 바뀐 행 수"""
+    def set_event_group_resolved(self, event_id: int, resolved_at: datetime | None,
+                                 now: datetime | None = None) -> int:
+        """대표 행과 같은 묶음 전체의 해결 시각 변경 (None = 다시 열기), 바뀐 행 수
+        다시 열기는 reopened_at 도 함께 남겨, 조용해서 자동 해결되는 것과 구분한다 (#362, 새 발생 전까지 자동 해결로 안 돌아감).
+        해결로 표시하면 reopened_at 은 지운다"""
         with self._write_transaction() as connection:
             row = connection.execute("SELECT project_id, kind, title FROM event_log WHERE id = ?",
                                      (event_id,)).fetchone()
             if row is None:
                 return 0
-            value = _to_text(resolved_at) if resolved_at is not None else None
+            resolved_value = _to_text(resolved_at) if resolved_at is not None else None
+            reopened_value = _to_text(now or datetime.now(timezone.utc)) if resolved_at is None else None
             if row["title"] is None:
-                cursor = connection.execute("UPDATE event_log SET resolved_at = ? WHERE id = ?", (value, event_id))
+                cursor = connection.execute(
+                    "UPDATE event_log SET resolved_at = ?, reopened_at = ? WHERE id = ?",
+                    (resolved_value, reopened_value, event_id))
             else:
                 cursor = connection.execute(
-                    "UPDATE event_log SET resolved_at = ? WHERE project_id = ? AND kind = ? AND title = ?",
-                    (value, row["project_id"], row["kind"], row["title"]))
+                    "UPDATE event_log SET resolved_at = ?, reopened_at = ? WHERE project_id = ? AND kind = ? "
+                    "AND title = ?",
+                    (resolved_value, reopened_value, row["project_id"], row["kind"], row["title"]))
             return cursor.rowcount
