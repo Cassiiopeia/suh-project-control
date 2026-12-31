@@ -137,9 +137,7 @@ class EventLogStoreMixin:
 
     def set_event_group_resolved(self, event_id: int, resolved_at: datetime | None,
                                  now: datetime | None = None) -> int:
-        """대표 행과 같은 묶음 전체의 해결 시각 변경 (None = 다시 열기), 바뀐 행 수
-        다시 열기는 reopened_at 도 함께 남겨, 조용해서 자동 해결되는 것과 구분한다 (#362, 새 발생 전까지 자동 해결로 안 돌아감).
-        해결로 표시하면 reopened_at 은 지운다"""
+        """해결 시각 변경(None = 다시 열기, reopened_at 함께 기록) > 묶음 전체 반영, 바뀐 행 수"""
         with self._write_transaction() as connection:
             row = connection.execute("SELECT project_id, kind, title FROM event_log WHERE id = ?",
                                      (event_id,)).fetchone()
