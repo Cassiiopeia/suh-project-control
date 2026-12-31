@@ -243,6 +243,8 @@ COLUMN_MIGRATIONS = (
     ("event_log", "last_seen_at", "TEXT"),
     ("event_log", "resolved_at", "TEXT"),
     ("event_log", "open_count", "INTEGER"),
+    # 사람이 명시적으로 "다시 열기"를 누른 시각 (#362: 조용해서 자동 해결된 것과 구분, 새 발생 전까지 자동 해결로 안 돌아감)
+    ("event_log", "reopened_at", "TEXT"),
 )
 
 
